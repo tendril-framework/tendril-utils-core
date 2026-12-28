@@ -135,19 +135,21 @@ async def test_run_callable_async_error_async():
 
 
 @pytest.mark.asyncio
-async def test_run_callable_async_does_not_block_event_loop():
-    """Ensure that sync functions offload properly without blocking."""
-    start = time.time()
+async def test_run_callable_async_does_not_block_event_loop() -> None:
+    """Both workers must run concurrently and leave the event loop free."""
+    loop_thread = threading.get_ident()
+    rendezvous = threading.Barrier(2, timeout=5)
 
-    # Run two sync tasks concurrently; should not add up linearly
-    t1 = asyncio.create_task(run_callable_async(sync_add, 1, 2))
-    t2 = asyncio.create_task(run_callable_async(sync_add, 2, 3))
-    r1, r2 = await asyncio.gather(t1, t2)
+    def worker(value: int) -> int:
+        assert threading.get_ident() != loop_thread
+        rendezvous.wait()
+        return value + 1
 
-    elapsed = time.time() - start
-    assert r1 == 3 and r2 == 5
-    # both ran concurrently, so elapsed < 0.1 (not 0.1 + 0.1)
-    assert elapsed < 0.1
+    results = await asyncio.gather(
+        run_callable_async(worker, 2),
+        run_callable_async(worker, 4),
+    )
+    assert results == [3, 5]
 
 
 @pytest.mark.asyncio

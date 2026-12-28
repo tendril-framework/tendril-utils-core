@@ -143,3 +143,7 @@ fabric.properties
 
 .coveralls.yml
 
+
+# Local development
+uv.lock
+.ruff_cache/

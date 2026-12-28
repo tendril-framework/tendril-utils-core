@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased
+
+- Build with Hatchling and hatch-vcs for Python 3.12 and newer.
+- Require Pydantic 2.11 or newer and tendril-utils-yaml 0.3.0 or newer.
+- Remove six and wheel from runtime requirements.
+- Use native namespace packages for tendril and tendril.utils.
+- Preserve the ordered tableau20 list and annotate its normalised RGB triples.
+- Support StrHttpUrl in plain Pydantic models and TypeAdapter.
+- Move imports from `tendril.utils.pydantic` to `tendril.utils.pydantic_ext` to avoid shadowing Pydantic.
