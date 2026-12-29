@@ -157,3 +157,20 @@ async def test_run_callable_async_with_event_loop_running():
     """Ensure async version works inside an active event loop."""
     result = await run_callable_async(async_add, 5, 10)
     assert result == 15
+
+
+@pytest.mark.asyncio
+async def test_async_callable_instance_runs_on_caller_loop() -> None:
+    class Callback:
+        async def __call__(self, *, value: int) -> int:
+            assert asyncio.get_running_loop() is caller_loop
+            return value
+
+    caller_loop = asyncio.get_running_loop()
+    assert await run_callable_async(Callback(), value=42) == 42
+
+
+@pytest.mark.asyncio
+async def test_sync_factory_propagates_coroutine_error() -> None:
+    with pytest.raises(ValueError, match="async error"):
+        await run_callable_async(lambda: async_raises())

@@ -9,3 +9,4 @@
 - Preserve the ordered tableau20 list and annotate its normalised RGB triples.
 - Support StrHttpUrl in plain Pydantic models and TypeAdapter.
 - Move imports from `tendril.utils.pydantic` to `tendril.utils.pydantic_ext` to avoid shadowing Pydantic.
+- Fix run_callable_async returning unawaited coroutines from callable objects and synchronous wrappers.

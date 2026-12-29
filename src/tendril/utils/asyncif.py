@@ -98,7 +98,7 @@ def run_callable_blocking(func, *args, **kwargs):
 
 async def run_callable_async(func, *args, **kwargs):
     """
-    Execute a callable (sync or async) and return an awaitable result.
+    Execute a callable and resolve one level of awaitability.
 
     - Async callables are awaited directly.
     - Sync callables are executed in a threadpool to avoid blocking.
@@ -110,5 +110,9 @@ async def run_callable_async(func, *args, **kwargs):
         return await func(*args, **kwargs)
 
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, lambda: func(*args, **kwargs))
+    result = await loop.run_in_executor(None, lambda: func(*args, **kwargs))
+    # A callable object or sync wrapper can return an awaitable.
+    if inspect.isawaitable(result):
+        return await result
+    return result
 
