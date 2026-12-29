@@ -1,0 +1,132 @@
+# Key by import path, then by symbol. Keep shared rationale at module level.
+# Track calls across module boundaries and entry points. [] means unknown.
+# Cite public callers by distribution, revision, source path and enclosing symbol.
+# Recheck on changes. Remove obsolete calls only after verifying the migration.
+modules:
+  tendril.utils.asyncif:
+    purpose: Allow synchronous and asynchronous callers to execute callbacks of either kind.
+    evidence: [23a9e6bd107dce37c6de0e9d60f72549486713ef, tests/test_utils_async.py]
+    constraints: The original tests cover blocking inside a running loop and reusing a per-thread loop.
+    hypothesis: Third-party and user callbacks may motivate this bridge. No specific application confirmed.
+    review_when: At the first real caller, check loop-bound resources, blocking tolerance and context propagation.
+    callers:
+      AsyncLoopContext: []
+      run_callable_blocking: []
+      run_callable_async: []
+  tendril.utils.config:
+    purpose: Assemble configuration supplied by independent packages through depends and load(manager).
+    evidence: [src/tendril/utils/config.py]
+    callers:
+      ConfigManager:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/__init__.py#_manager
+        relies_on: Installs the manager in sys.modules for attribute-based access.
+      install_config:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/core.py#load
+        relies_on: Passes a manager and instance name to bootstrap configuration.
+      ConfigOption:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/coremeta.py#config_elements_coremeta
+        relies_on: Declares options with expression defaults.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/mail.py#config_elements_mail
+        relies_on: Declares options with expression defaults.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/paths.py#config_elements_paths
+        relies_on: Declares options with expression defaults.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/log.py#config_elements_log
+        relies_on: Registers defaults and parsers including bool conversion.
+      ConfigManager.load_elements:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/coremeta.py#load
+        relies_on: Registers the group with the shared manager.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/mail.py#load
+        relies_on: Registers the group with the shared manager.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/paths.py#load
+        relies_on: Registers the group with the shared manager.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/log.py#load
+        relies_on: Logging options must be available before apply_config runs.
+      ConfigConstant: []
+      ConfigOptionConstruct: []
+      ConfigManager.doc_render: []
+      ConfigManager.json_render: []
+      ConfigManager.log_render: []
+  tendril.utils.log:
+    purpose: Acquire loggers before the application supplies its logging configuration.
+    evidence: [tests/test_utils_log.py]
+    callers:
+      get_logger:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/coremeta.py#logger
+        relies_on: Obtains a logger before the group loads.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/mail.py#logger
+        relies_on: Obtains a logger before the group loads.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/paths.py#logger
+        relies_on: Obtains a logger before the group loads.
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/core.py#logger
+        relies_on: Obtains a logger with log.DEFAULT during import.
+      apply_config:
+      - package: tendril-config
+        revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
+        at: src/tendril/config/log.py#load
+        relies_on: Passes the populated manager to configure logging.
+      getLogger: []
+      set_logger_level: []
+      known_loggers: []
+  tendril.utils.versions:
+    purpose: Discover providers across shared namespaces and report installed distributions.
+    evidence: [tests/test_utils_basics.py, pyproject.toml]
+    callers:
+      get_namespace_package_names:
+      - package: tendril-utils-core
+        revision: 8df5659c4f74dd2ca566465b551a5c8b5a0a2a55
+        at: src/tendril/utils/config.py#ConfigManager._load_configs
+        relies_on: Imports discovered direct children by qualified name before checking depends.
+      get_namespace_package_locations: []
+      register_prefix: []
+      register_package: []
+      get_version: []
+      get_versions: []
+      versions: []
+      FeatureUnavailable: []
+      main:
+      - package: tendril-utils-core
+        revision: 8df5659c4f74dd2ca566465b551a5c8b5a0a2a55
+        at: pyproject.toml#project.scripts
+        relies_on: The tendril-versions command calls main without arguments.
+  tendril.utils.pydantic_ext:
+    purpose: Provide shared model bases and string-compatible URL fields following the Pydantic V2 migration.
+    evidence: [25ba3e97cbf6a017473243372adfad080eb4ddf4, tests/test_utils_pydantic_ext.py]
+    review_when: Check for imports of the former tendril.utils.pydantic path when migrating consumers.
+    callers:
+      TendrilTBase: []
+      TendrilTBaseModel: []
+      TendrilTORMModel: []
+      StrHttpUrl: []
+  tendril.utils.colors:
+    purpose: Supply the ordered tableau20 palette as normalised RGB triples.
+    evidence: [tests/test_utils_basics.py]
+    callers:
+      tableau20: []
