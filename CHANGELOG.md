@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Include implicit namespace children and resource roots. Add get_namespace_packages for effective import locations.
+- Support replaceable version report settings, preserving programmatic registrations.
+- Allow tendril-versions without a default instance. Diagnose malformed configuration plugins and remove the distutils import.
+
 - Build with Hatchling and hatch-vcs for Python 3.12 and newer.
 - Require Pydantic 2.11 or newer and tendril-utils-yaml 0.3.0 or newer.
 - Remove six and wheel from runtime requirements.

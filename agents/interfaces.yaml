@@ -17,6 +17,7 @@ modules:
     purpose: Assemble configuration supplied by independent packages through depends and load(manager).
     evidence: [src/tendril/utils/config.py]
     callers:
+      InstanceNotFoundError: []
       ConfigManager:
       - package: tendril-config
         revision: 9c6bc18a3234459d81e881700f2a10e336f0531a
@@ -97,7 +98,9 @@ modules:
       known_loggers: []
   tendril.utils.versions:
     purpose: Discover providers across shared namespaces and report installed distributions.
-    evidence: [tests/test_utils_basics.py, pyproject.toml]
+    evidence: [tests/test_utils_basics.py, tests/test_versions_contract.py, pyproject.toml]
+    constraints: Discover direct children including implicit namespaces. Managers validate plugins. Preserve all resource roots and explicit registrations on configuration changes.
+    review_when: Recheck INSTANCE_ROOT access and missing-instance handling on lazy manager migration.
     callers:
       get_namespace_package_names:
       - package: tendril-utils-core
@@ -105,6 +108,8 @@ modules:
         at: src/tendril/utils/config.py#ConfigManager._load_configs
         relies_on: Imports discovered direct children by qualified name before checking depends.
       get_namespace_package_locations: []
+      get_namespace_packages: []
+      apply_config: []
       register_prefix: []
       register_package: []
       get_version: []

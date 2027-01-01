@@ -33,7 +33,6 @@ import json
 import importlib
 import logging
 from runpy import run_path
-from distutils.util import strtobool
 from tendril.utils.versions import get_namespace_package_names
 from tendril.utils.files import yml
 
@@ -105,7 +104,11 @@ def bool_parser(value):
     if not value:
         return False
     if isinstance(value, str):
-        return strtobool(value)
+        if value.lower() in {"y", "yes", "t", "true", "on", "1"}:
+            return True
+        if value.lower() in {"n", "no", "f", "false", "off", "0"}:
+            return False
+        raise ValueError(f"invalid truth value {value!r}")
     else:
         return bool(value)
 
@@ -414,6 +417,8 @@ class ConfigManager(object):
                 if m_name in self._excluded:
                      continue
                 m = importlib.import_module(m_name)
+                if not hasattr(m, "depends") or not callable(getattr(m, "load", None)):
+                    raise TypeError(f"{m_name} must declare depends and define load(manager)")
                 if self._check_depends(m.depends):
                     logger.debug("Loading {0}".format(m_name))
                     m.load(self)
@@ -596,6 +601,10 @@ class ConfigManager(object):
                 logger.info("    {0:30} :  {1}     ({2})".format(oname, masked_value, source))
 
 
+class InstanceNotFoundError(FileNotFoundError):
+    """No default instance directory exists."""
+
+
 def generate_constants(instance_name):
     config_constants_basic = [
         ConfigConstant(
@@ -614,7 +623,7 @@ def generate_constants(instance_name):
         ),
         ConfigConstant(
             'INSTANCE_ROOT',
-            "list(filter(os.path.exists, INSTANCE_ROOT_CANDIDATES))[0]",
+            "next(filter(os.path.exists, INSTANCE_ROOT_CANDIDATES), None)",
             "Path to the instance root. Can be redirected if necessary"
             "with a file named ``redirect`` in this folder."
         ),
@@ -664,6 +673,11 @@ def install_config(manager, instance_name):
 
     manager.load_elements(config_constants_basic,
                           doc="Tendril Default Instance Root")
+
+    if manager.INSTANCE_ROOT is None:
+        if instance_name != 'tendril' or 'TENDRIL_INSTANCE_NAME' in os.environ:
+            raise FileNotFoundError(f"Missing requested Tendril instance {instance_name!r}")
+        raise InstanceNotFoundError("No default Tendril instance")
 
     manager.load_elements(config_constants_environment,
                           doc="Environment Variable Override Configuration")
