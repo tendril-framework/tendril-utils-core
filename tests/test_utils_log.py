@@ -1,6 +1,3 @@
-#!/usr/bin/env python
-# encoding: utf-8
-
 # Copyright (C) 2015 Chintalagiri Shashank
 #
 # This file is part of tendril.
@@ -22,11 +19,12 @@
 Docstring for test_utils_log
 """
 
-from tendril.utils import log
 import logging
 
+from tendril.utils import log
 
-def test_log_default():
+
+def test_log_default() -> None:
     logger = log.get_logger("Default_Logger", log.DEFAULT)
     assert logger.name == "Default_Logger"
     assert logger.level == log.DEFAULT
@@ -37,11 +35,11 @@ def test_log_default():
 
     logger = log.get_logger("YA_Default_Logger")
     assert logger.name == "YA_Default_Logger"
-    assert logger.level == log.DEFAULT
+    # Before application startup, inherit the host level.
+    assert logger.level == logging.NOTSET
 
 
-
-def test_log_other():
+def test_log_other() -> None:
     logger = log.get_logger("Critical_Logger", log.CRITICAL)
     assert logger.name == "Critical_Logger"
     assert logger.level == logging.CRITICAL

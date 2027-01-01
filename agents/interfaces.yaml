@@ -69,8 +69,11 @@ modules:
       ConfigManager.log_render: []
   tendril.utils.log:
     purpose: Acquire loggers before the application supplies its logging configuration.
-    evidence: [tests/test_utils_log.py]
+    evidence: [tests/test_utils_log.py, tests/test_log_startup.py, src/tendril/utils/versions.py]
+    constraints: All tendril-* entry points are applications. Call init explicitly before configuration. Library imports must leave host handlers intact.
+    review_when: Check application startup for each consumer during migration.
     callers:
+      init: []
       get_logger:
       - package: tendril-config
         revision: 9c6bc18a3234459d81e881700f2a10e336f0531a

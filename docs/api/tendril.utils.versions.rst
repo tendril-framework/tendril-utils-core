@@ -29,3 +29,11 @@ replaces both lists together. Explicit registrations and the default
 ``tendril`` prefix persist for the process. A missing default instance is
 optional. Errors in installed plugins or explicitly requested instances
 propagate. The normal application logging configuration also runs.
+
+Logging ownership
+-----------------
+
+Like every Tendril application, this command calls ``log.init()`` at startup.
+It selects stderr for its console even without an instance. Configuration
+retains this choice when replacing the bootstrap handlers. Library callers
+can use ``versions()`` without initialising application logging.

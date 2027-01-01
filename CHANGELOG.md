@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Application entry points must call log.init() to take over logging. Imports preserve host handlers.
+- Apply named logging overrides to existing and third-party loggers. Keep tendril-versions diagnostics on stderr.
+
 - Include implicit namespace children and resource roots. Add get_namespace_packages for effective import locations.
 - Support replaceable version report settings, preserving programmatic registrations.
 - Allow tendril-versions without a default instance. Diagnose malformed configuration plugins and remove the distutils import.

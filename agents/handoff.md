@@ -28,3 +28,29 @@ explicit instance. The companion integration test passed with current source
 and legacy dependencies. Ruff and ty passed on versions.py and its tests.
 python -m tox -e py could not provision pytest offline. Python 3.14/3.15,
 the full quality gates, docs build and release checks remain pending.
+
+## 2027-01-02 — Logging ownership
+
+Owner confirmed every tendril-* script is an application. Call log.init()
+once before configuration and worker startup. The first call selects the
+console stream. The only core console entry point, tendril-versions, selects
+stderr before optional configuration. Record versions.main as a caller of
+log.init once the implementing revision is available.
+
+Breaking change for applications relying on implicit startup. Audit each
+entry point when its distribution enters scope. Imports no longer replace
+handlers. An unqualified get_logger(name) inherits host levels before init.
+Explicit levels still affect that named logger. apply_config defers until
+startup. Preserve the original suppression list, human-readable console,
+INFO file threshold and optional JSON file logging. Libraries installing
+new handlers after startup may require separate integration.
+
+Core-08 plus both configuration patches form the test baseline. Verify
+installed wheels, CLI streams, reloads and both initialisation orders.
+
+PYTHONPATH=src python -m pytest -q passed 58 on 3.12 and 3.13. Both
+installed 3.12 wheels (direct and via sdist) passed 58 under python -I
+with local dependencies. CLI matrix and companion integration passed.
+Verified JSON file logging with a separate text console and JSON report.
+Scoped Ruff and ty passed. Offline tox could not provision pytest. Python
+3.14/3.15 and release checks remain pending.

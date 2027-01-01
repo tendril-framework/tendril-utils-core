@@ -143,6 +143,9 @@ def versions() -> dict[str, str | dict[str, str]]:
 
 def main() -> None:
     """Load optional application settings before printing the JSON report."""
+    from tendril.utils import log
+
+    log.init(console=sys.stderr)
     if "tendril.config" in sys.modules or find_spec("tendril.config") is not None:
         # Keep startup logging and legacy diagnostics out of the JSON stream.
         with redirect_stdout(sys.stderr):
