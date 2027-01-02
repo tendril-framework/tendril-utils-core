@@ -17,7 +17,7 @@ dependencies = ["loguru", "rich", "tendril-utils-yaml>=0.3.0", "pydantic>=2.11"]
 tendril-versions = "tendril.utils.versions:main"
 
 [project.urls]
-Documentation = "https://tendril-utils-core.readthedocs.io/en/latest/"
+Documentation = "https://docs.tendril.link/projects/tendril-utils-core/en/latest/"
 Source = "https://github.com/tendril-framework/tendril-utils-core"
 Issues = "https://github.com/tendril-framework/tendril-utils-core/issues"
 
