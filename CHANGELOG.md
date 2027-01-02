@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve all settings in dictionary reports when groups share a heading.
+
 - Check required plugin dependencies and loader signatures before startup.
 - Reject duplicate settings, manager attribute collisions and runtime file reloads.
 

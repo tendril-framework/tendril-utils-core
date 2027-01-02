@@ -41,6 +41,9 @@ access to previously loaded values. For example::
         ConfigOption("TOKEN", "None", "API credential", masked=True),
     ], doc="Application")
 
+Groups with the same heading, including the empty heading, share one section
+in doc_render() and json_render(). Each setting name must still be unique.
+
 Constants ignore overrides. Options prefer environment, local, instance,
 external and finally default values, in that order. Overrides are data.
 A parser receives the selected value once. Rebinding starts a new resolution.

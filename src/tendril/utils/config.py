@@ -581,11 +581,10 @@ class ConfigManager(object):
         """
         rv = {}
         for section, name in self._docs:
-            items = {}
+            items = rv.setdefault(name, {})
             for oname, doc, default, masked_value, source in section:
                 items[oname] = {'doc': doc, 'default': default,
                                 'value': masked_value, 'source': source}
-            rv[name] = items
         return rv
 
     def json_render(self):
@@ -622,10 +621,9 @@ class ConfigManager(object):
         """
         rv = {}
         for section, name in self._docs:
-            items = {}
+            items = rv.setdefault(name, {})
             for oname, doc, default, masked_value, source in section:
                 items[oname] = {'value': masked_value, 'source': source}
-            rv[name] = items
         return rv
 
     def log_render(self):

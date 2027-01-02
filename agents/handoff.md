@@ -133,3 +133,15 @@ passed 106 tests including eight restored external-source tests on 3.12.
 Scoped ty passed for config and the new tests. Ruff passed for the new tests.
 Offline tox could not provision test dependencies. Full CI remains pending.
 Record the plugin contract in tendril-development after owner review.
+
+## 2027-01-02 — Configuration reports and test ownership
+
+Reviewed core 2e7b6303 with config 6906f87b. Six unit test files in config
+run with core alone. Paired transfer patches preserve their contents and leave
+instance, mail and version integration coverage in config. Source pytest with
+the transfer passed 96 core and 10 config tests each on 3.12 and 3.13.
+Both shared-heading tests failed before the report fix. With the fix and
+original test locations, source pytest passed 108 tests on each version and
+both wheel builds passed 108 on 3.12. Scoped ty and new-test Ruff passed.
+Only grouped dictionary rendering changes. No added dependencies or caller
+migration. Check CI and the config dependency floor before publication.
