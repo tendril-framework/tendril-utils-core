@@ -54,3 +54,27 @@ with local dependencies. CLI matrix and companion integration passed.
 Verified JSON file logging with a separate text console and JSON report.
 Scoped Ruff and ty passed. Offline tox could not provision pytest. Python
 3.14/3.15 and release checks remain pending.
+
+## 2027-01-02 — Manager startup and instance selection
+
+Core f9a3ec2b and tendril-config cc15c0dc. Direct managers stay eager by
+default. The companion package passes lazy=True and exposes package metadata
+for discovery. Public access or init() starts the process manager once.
+A failed startup stays failed. No reload policy was introduced. The loading
+thread can read resolved settings. Do not join threads reading the same
+manager during startup. Explicit roots win. Only the default instance can
+use ~/.tendril. Relative redirects resolve beside the redirect file.
+
+Use the pair together. The companion removes its legacy module and direct
+fsutils dependency. Set its minimum core version when a release is assigned.
+Update the central record and confirm the companion caller after merge.
+Review override logging, masked values and repeated parsing during options
+work. Keep external mapping and dependency resolution work separate.
+
+Source pytest on Python 3.12 and 3.13 passed 51 core and 16 config tests
+per interpreter. With both restored core test files and the older duplicate
+excluded, 70 passed on each. Python 3.12 direct and sdist-built wheels passed
+67 tests per pair with preinstalled dependencies and a synthetic version.
+Verified CLI fallback, invalid named instance and explicit root. Offline tox
+could not provision pytest. Seven existing type errors in options and external
+sources remain. The full release matrix and documentation build are pending.

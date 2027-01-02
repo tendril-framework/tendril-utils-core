@@ -79,8 +79,10 @@ RGB triples in the range 0 to 1. Copy the list before editing it.
 **Configuration.** The core supplies ``ConfigManager``, ``ConfigConstant``
 and ``ConfigOption`` in ``tendril.utils.config``. Plugins declare ``depends``
 and implement ``load(manager)``. The separate ``tendril-config`` package
-provides ``from tendril import config``, which currently loads the instance
-during import. Keep that import in application code.
+provides ``from tendril import config``. With the matching lazy manager,
+call ``config.init()`` at startup or access a setting to initialise once.
+Initialise application logging first. Direct construction of ConfigManager
+remains eager unless the caller passes ``lazy=True``.
 
 Development
 -----------

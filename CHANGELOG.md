@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Support lazy ConfigManager startup, explicit TENDRIL_INSTANCE_ROOT and strict named instance selection.
+- Resolve relative redirects from the selected directory. Reject empty and missing targets.
+
 - Application entry points must call log.init() to take over logging. Imports preserve host handlers.
 - Apply named logging overrides to existing and third-party loggers. Keep tendril-versions diagnostics on stderr.
 

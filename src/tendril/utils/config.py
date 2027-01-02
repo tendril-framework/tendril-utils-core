@@ -32,7 +32,10 @@ import os
 import json
 import importlib
 import logging
+from pathlib import Path
 from runpy import run_path
+from threading import RLock, get_ident
+from typing import Any
 from tendril.utils.versions import get_namespace_package_names
 from tendril.utils.files import yml
 
@@ -354,27 +357,58 @@ class ConfigExternalSources(ConfigSourceBase):
 
 
 class ConfigManager(object):
-    """The ConfigManager class provides a consistent interface for accessing
-    configuration information from a variety of sources. It is intended to be
-    a singleton.
+    """Load configuration once, eagerly by default or on first public use."""
 
-    (doc generated mostly by GitHub Copilot)
-    """
-    def __init__(self, prefix, legacy, excluded, appname=None):
+    def __init__(self, prefix, legacy, excluded, appname=None, *, lazy: bool = False):
+        self._init_lock = RLock()
+        self._init_owner: int | None = None
+        self._init_error: Exception | None = None
+        self._ready = False
+        self._legacy_name = legacy
         self._prefix = prefix
         self._excluded = excluded
         self.APPNAME = appname
 
         self._instance_config = None
         self._local_config = None
-        self._external_configs: ConfigExternalSources = None
+        self._external_configs: ConfigExternalSources | None = None
         self._environment_overrides = None
         self._modules_loaded = []
         self._legacy = None
         self._docs = []
 
-        self._load_legacy(legacy)
-        self._load_configs()
+        if not lazy:
+            self.init()
+
+    def __getattribute__(self, name: str) -> Any:
+        # Import machinery must be able to read package metadata without startup.
+        # Once ready, normal reads do not need to acquire a lock.
+        if not name.startswith("_") and name != "init" and not self._ready:
+            if self._init_owner != get_ident():
+                self.init()
+        return object.__getattribute__(self, name)
+
+    def init(self) -> None:
+        """Initialise once. Concurrent readers wait, including for early values."""
+        with self._init_lock:
+            if self._ready:
+                return
+            if self._init_error is not None:
+                raise self._init_error.with_traceback(None)
+            if self._init_owner is not None:
+                raise RuntimeError("Recursive configuration initialisation")
+            self._init_owner = get_ident()
+            try:
+                self._load_legacy(self._legacy_name)
+                self._load_configs()
+            except Exception as exc:
+                # A plugin may already have changed process state. Do not rerun it.
+                self._init_error = exc
+                raise
+            else:
+                self._ready = True
+            finally:
+                self._init_owner = None
 
     def _check_depends(self, depends):
         for m in depends:
@@ -605,28 +639,53 @@ class InstanceNotFoundError(FileNotFoundError):
     """No default instance directory exists."""
 
 
-def generate_constants(instance_name):
+def _instance_candidates(instance_name: str) -> list[Path]:
+    if (not instance_name or instance_name in {".", ".."}
+            or "/" in instance_name or "\\" in instance_name):
+        raise ValueError("Expected a non-empty Tendril instance name without separators")
+    override = os.environ.get("TENDRIL_INSTANCE_ROOT")
+    if override is not None:
+        if not override.strip():
+            raise ValueError("TENDRIL_INSTANCE_ROOT cannot be empty")
+        return [Path(override).expanduser().absolute()]
+    home = Path.home()
+    roots = [home / f".{instance_name}" / "tendril", Path("/etc") / instance_name / "tendril"]
+    if instance_name == "tendril":
+        roots.append(home / ".tendril")
+    return roots
+
+
+def _instance_root(candidates: list[Path], instance_name: str) -> Path:
+    for root in candidates:
+        if not root.exists():
+            continue
+        if not root.is_dir():
+            raise NotADirectoryError(str(root))
+        redirect = root / "redirect"
+        if redirect.exists():
+            target = redirect.read_text(encoding="utf-8").strip()
+            if not target:
+                raise ValueError(f"Empty instance redirect: {redirect}")
+            root = root / Path(target).expanduser()
+            if not root.is_dir():
+                raise FileNotFoundError(f"Invalid instance redirect {redirect}: {root}")
+        return root
+    if "TENDRIL_INSTANCE_ROOT" in os.environ:
+        raise FileNotFoundError(f"Missing TENDRIL_INSTANCE_ROOT: {candidates[0]}")
+    if instance_name != "tendril" or "TENDRIL_INSTANCE_NAME" in os.environ:
+        raise FileNotFoundError(f"Missing requested Tendril instance {instance_name!r}")
+    raise InstanceNotFoundError("No default Tendril instance")
+
+
+def generate_constants(instance_name: str):
+    candidates = _instance_candidates(instance_name)
+    root = _instance_root(candidates, instance_name)
+    # ConfigConstant accepts Python expressions. Quote user-supplied literals.
     config_constants_basic = [
-        ConfigConstant(
-            'INSTANCE_NAME',
-            "'{}'".format(instance_name),
-            'Name of the instance. Used to determine configuration and resource paths.'
-        ),
-        ConfigConstant(
-            'INSTANCE_ROOT_CANDIDATES',
-            """list([
-                    os.path.join(os.path.expanduser('~'), '.{}'.format(INSTANCE_NAME), 'tendril'),
-                    os.path.join('/etc', INSTANCE_NAME, 'tendril'),
-                    os.path.join(os.path.expanduser('~'), '.tendril'),
-            ])""",
-            'Paths to search for the INSTANCE_ROOT. First available path will be used.'
-        ),
-        ConfigConstant(
-            'INSTANCE_ROOT',
-            "next(filter(os.path.exists, INSTANCE_ROOT_CANDIDATES), None)",
-            "Path to the instance root. Can be redirected if necessary"
-            "with a file named ``redirect`` in this folder."
-        ),
+        ConfigConstant("INSTANCE_NAME", repr(instance_name), "Instance name."),
+        ConfigConstant("INSTANCE_ROOT_CANDIDATES", repr([str(p) for p in candidates]),
+                       "Instance directories in search order."),
+        ConfigConstant("INSTANCE_ROOT", repr(str(root)), "Selected instance directory."),
     ]
 
     config_constants_environment = [
@@ -674,21 +733,10 @@ def install_config(manager, instance_name):
     manager.load_elements(config_constants_basic,
                           doc="Tendril Default Instance Root")
 
-    if manager.INSTANCE_ROOT is None:
-        if instance_name != 'tendril' or 'TENDRIL_INSTANCE_NAME' in os.environ:
-            raise FileNotFoundError(f"Missing requested Tendril instance {instance_name!r}")
-        raise InstanceNotFoundError("No default Tendril instance")
-
     manager.load_elements(config_constants_environment,
                           doc="Environment Variable Override Configuration")
 
     logger.info("Using Instance Root {}".format(manager.INSTANCE_ROOT))
-
-    if os.path.exists(os.path.join(manager.INSTANCE_ROOT, 'redirect')):
-        logger.info("Found instance redirect")
-        with open(os.path.join(manager.INSTANCE_ROOT, 'redirect'), 'r') as f:
-            manager.INSTANCE_ROOT = f.read().strip()
-            logger.info("Using Redirected Instance Root {}".format(manager.INSTANCE_ROOT))
 
     manager.load_elements(config_constants_redirected,
                           doc="Tendril Configuration Paths")

@@ -15,8 +15,10 @@ modules:
       run_callable_async: []
   tendril.utils.config:
     purpose: Assemble configuration supplied by independent packages through depends and load(manager).
-    evidence: [src/tendril/utils/config.py]
+    evidence: [src/tendril/utils/config.py, tests/test_config_lifecycle.py]
+    constraints: Direct construction is eager by default. Lazy managers initialise once on init() or public access. Failed startup is terminal.
     callers:
+      ConfigManager.init: []
       InstanceNotFoundError:
       - package: tendril-utils-core
         revision: c846ec44184d3a5706999ffb582e00be0cfc3d35
@@ -119,7 +121,7 @@ modules:
     purpose: Discover providers across shared namespaces and report installed distributions.
     evidence: [tests/test_utils_basics.py, docs/api/tendril.utils.versions.rst, pyproject.toml]
     constraints: Discover direct children including implicit namespaces. Managers validate plugins. Preserve all resource roots and explicit registrations on configuration changes.
-    review_when: Recheck INSTANCE_ROOT access and missing-instance handling on lazy manager migration.
+    review_when: Retest optional startup if default-instance errors or INSTANCE_ROOT access change.
     callers:
       get_namespace_package_names:
       - package: tendril-utils-core
