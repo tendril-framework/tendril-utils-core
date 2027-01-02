@@ -1,6 +1,3 @@
-#!/usr/bin/env python
-# encoding: utf-8
-
 # Copyright (C) 2018 Chintalagiri Shashank
 #
 # This file is part of tendril.
@@ -17,47 +14,48 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-"""
-Config Infrastructure Module (:mod:`tendril.utils.config`)
-==========================================================
+"""One-time configuration assembly for Tendril applications."""
 
-This module provides reusable infrastructure used by the tendril instance
-configuration.
-
-TODO Describe Architecture and Usage somewhere
-
-"""
-
-import os
-import json
 import importlib
 import inspect
+import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+import os
+from collections.abc import Callable, Collection, Iterable, Mapping
 from functools import cached_property
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from runpy import run_path
 from threading import RLock, get_ident
-from typing import Any
-from tendril.utils.versions import get_namespace_package_names
+from types import ModuleType
+from typing import Any, Never, cast
+
 from tendril.utils.files import yml
+
+from tendril.utils.versions import get_namespace_package_names
 
 logger = logging.getLogger(__name__)
 
 
-def is_jsonable(x):
+def is_jsonable(x: object) -> bool:
     try:
         json.dumps(x)
         return True
-    except:
+    except (TypeError, ValueError, OverflowError, RecursionError):
         return False
 
 
-class ConfigElement(object):
+class ConfigElement:
     def __init__(
-        self, name, default, doc, parser=None, masked=False, *, summarize: bool = False
-    ):
+        self,
+        name: str,
+        default: str | None,
+        doc: str,
+        parser: Callable[[Any], object] | None = None,
+        masked: bool = False,
+        *,
+        summarize: bool = False,
+    ) -> None:
         self.name = name
         self.default = default
         self.doc = doc
@@ -88,11 +86,11 @@ class ConfigElement(object):
         return [self.name, self.doc, default, self.jsonable_value, self.source]
 
     @property
-    def value(self) -> Any:
+    def value(self) -> object:
         raise NotImplementedError
 
     @property
-    def masked_value(self) -> Any:
+    def masked_value(self) -> object:
         """Show at most one eighth at each end, capped at eight characters."""
         value = self.value
         if not self.masked or value is None:
@@ -103,9 +101,12 @@ class ConfigElement(object):
         return f"{value[:width]}...{value[-width:]}"
 
     @property
-    def jsonable_value(self) -> Any:
+    def jsonable_value(self) -> object:
         value = self.masked_value
-        if self.summarize and not self.masked:
+        if self.masked:
+            # Masking always produces a string or None.
+            return value
+        if self.summarize:
             if isinstance(value, dict):
                 return f"<dict: {len(value)} entries>"
             if isinstance(value, (list, tuple)):
@@ -115,7 +116,7 @@ class ConfigElement(object):
         return value if is_jsonable(value) else str(value)
 
 
-def bool_parser(value):
+def bool_parser(value: object) -> bool:
     if not value:
         return False
     if isinstance(value, str):
@@ -136,10 +137,11 @@ class ConfigConstant(ConfigElement):
 
     The value itself is constructed using ``eval()``.
     """
+
     @cached_property
-    def value(self) -> Any:
+    def value(self) -> object:
         self.source = "hardcoded"
-        return eval(self.default, self.ctx)
+        return eval(cast(str, self.default), self.ctx)
 
 
 class ConfigOption(ConfigElement):
@@ -153,8 +155,9 @@ class ConfigOption(ConfigElement):
     default value specified here is used through ``eval()``.
 
     """
+
     @cached_property
-    def raw_value(self) -> Any:
+    def raw_value(self) -> object:
         """Resolve by key presence. Explicit false, zero and None are values."""
         for key, source in (
             ("_environment_overrides", "environment_override"),
@@ -177,10 +180,10 @@ class ConfigOption(ConfigElement):
                 return value
 
         self.source = "default"
-        return eval(self.default, self.ctx)
+        return eval(cast(str, self.default), self.ctx)
 
     @cached_property
-    def value(self) -> Any:
+    def value(self) -> object:
         """Parse once per binding. Overrides are data, only defaults are expressions."""
         raw = self.raw_value
         if self.parser is bool:
@@ -191,29 +194,29 @@ class ConfigOption(ConfigElement):
 
 
 class ConfigOptionConstruct(ConfigElement):
-    def __init__(self, name, parameters, doc):
+    def __init__(self, name: str, parameters: object, doc: str) -> None:
         self._parameters = parameters
-        super(ConfigOptionConstruct, self).__init__(name, None, doc)
+        super().__init__(name, None, doc)
 
     @property
-    def value(self):
+    def value(self) -> Never:
         raise NotImplementedError
 
 
 class ExternalConfigMissingError(Exception):
-    def __init__(self, source, filetype):
+    def __init__(self, source: str | Path, filetype: object) -> None:
         self.source = source
         self.filetype = filetype
 
 
 class ExternalConfigFormatError(Exception):
-    def __init__(self, source, filetype):
+    def __init__(self, source: str | Path, filetype: object) -> None:
         self.source = source
         self.filetype = filetype
 
 
 class ExternalConfigKeyError(Exception):
-    def __init__(self, source, key):
+    def __init__(self, source: str | Path, key: str | None) -> None:
         self.source = source
         self.key = key
 
@@ -223,31 +226,31 @@ class ConfigSourceDoesNotProvideKey(ExternalConfigKeyError):
 
 
 class ConfigSourceDoesNotContainKey(ExternalConfigKeyError):
-    def __init__(self, source, key, key_path):
-        super(ConfigSourceDoesNotContainKey, self).__init__(source, key)
+    def __init__(self, source: str | Path, key: str | None, key_path: str) -> None:
+        super().__init__(source, key)
         self.key_path = key_path
 
 
-class ConfigSourceBase(object):
-    def get(self, key):
+class ConfigSourceBase:
+    def get(self, key: str) -> object:
         raise NotImplementedError
 
 
 class ConfigExternalSource(ConfigSourceBase):
-    def __init__(self, path, keymap):
+    def __init__(self, path: str | Path, keymap: dict[str, str]) -> None:
         self._path = path
-        self._keymap: dict = keymap
+        self._keymap = keymap
 
     @property
-    def path(self):
+    def path(self) -> str | Path:
         return self._path
 
-    def get(self, key):
-        if key not in self._keymap.keys():
+    def get(self, key: str) -> object:
+        if key not in self._keymap:
             raise ConfigSourceDoesNotProvideKey(self._path, key)
         return self._get(self._keymap[key])
 
-    def _get(self, key_path):
+    def _get(self, key_path: str) -> object:
         raise NotImplementedError
 
 
@@ -294,12 +297,12 @@ class ConfigExternalSources(ConfigSourceBase):
     def _load_external_sources(self) -> None:
         entries = yml.load(self._path)
         if not isinstance(entries, list):
-            raise ValueError(f"{self._path}: expected a list of external sources")
+            raise ValueError(f"{self._path}: expected a list of external sources")  # noqa: TRY004 - malformed manifest value
         documents: dict[Path, object] = {}
         for index, entry in enumerate(entries):
             where = f"{self._path} source {index + 1}"
             if not isinstance(entry, dict):
-                raise ValueError(f"{where}: expected a mapping")
+                raise ValueError(f"{where}: expected a mapping")  # noqa: TRY004 - malformed manifest value
             path = entry.get("path")
             if not isinstance(path, str) or not path.strip():
                 raise ValueError(f"{where}: expected a non-empty path")
@@ -307,7 +310,7 @@ class ConfigExternalSources(ConfigSourceBase):
                 raise ExternalConfigFormatError(path, entry.get("format"))
             required = entry.get("required", False)
             if not isinstance(required, bool):
-                raise ValueError(f"{where}: required must be a boolean")
+                raise ValueError(f"{where}: required must be a boolean")  # noqa: TRY004 - malformed manifest value
             keymap = entry.get("keymap")
             if not isinstance(keymap, dict) or not all(
                 isinstance(key, str) and isinstance(target, str)
@@ -332,10 +335,18 @@ class ConfigExternalSources(ConfigSourceBase):
         raise ExternalConfigKeyError(self._path, key)
 
 
-class ConfigManager(object):
+class ConfigManager:
     """Load configuration once, eagerly by default or on first public use."""
 
-    def __init__(self, prefix, legacy, excluded, appname=None, *, lazy: bool = False):
+    def __init__(
+        self,
+        prefix: str,
+        legacy: str | None,
+        excluded: Collection[str],
+        appname: str | None = None,
+        *,
+        lazy: bool = False,
+    ) -> None:
         self._init_lock = RLock()
         self._init_owner: int | None = None
         self._init_error: Exception | None = None
@@ -348,7 +359,7 @@ class ConfigManager(object):
         self._instance_config = None
         self._local_config = None
         self._external_configs: ConfigExternalSources | None = None
-        self._environment_overrides = None
+        self._environment_overrides: dict[str, object] | None = None
         self._modules_loaded: list[str] = []
         self._current_plugin: str | None = None
         self._declared_by: dict[str, str] = {}
@@ -358,12 +369,16 @@ class ConfigManager(object):
         if not lazy:
             self.init()
 
-    def __getattribute__(self, name: str) -> Any:
+    def __getattribute__(self, name: str) -> Any:  # noqa: ANN401 - dynamic plugin settings
         # Import machinery must be able to read package metadata without startup.
         # Once ready, normal reads do not need to acquire a lock.
-        if not name.startswith("_") and name != "init" and not self._ready:
-            if self._init_owner != get_ident():
-                self.init()
+        if (
+            not name.startswith("_")
+            and name != "init"
+            and not self._ready
+            and self._init_owner != get_ident()
+        ):
+            self.init()
         return object.__getattribute__(self, name)
 
     def init(self) -> None:
@@ -388,20 +403,21 @@ class ConfigManager(object):
             finally:
                 self._init_owner = None
 
-    def _load_legacy(self, m_name):
+    def _load_legacy(self, m_name: str | None) -> None:
         if not m_name:
             return
-        logger.debug("Loading legacy configuration from {0}".format(m_name))
+        logger.debug(f"Loading legacy configuration from {m_name}")
         self._legacy = importlib.import_module(m_name)
 
     @property
-    def legacy(self):
+    def legacy(self) -> ModuleType | None:
         return self._legacy
 
     def _plugin_plan(self) -> list[tuple[str, Callable]]:
         """Validate every direct plugin and its dependencies before invoking loaders."""
         names = [
-            name for name in get_namespace_package_names(self._prefix)
+            name
+            for name in get_namespace_package_names(self._prefix)
             if name not in self._excluded
         ]
         available = set(names)
@@ -411,7 +427,9 @@ class ConfigManager(object):
             plugin = importlib.import_module(name)
             depends = getattr(plugin, "depends", None)
             load = getattr(plugin, "load", None)
-            if not isinstance(depends, Iterable) or isinstance(depends, (str, bytes, Mapping)):
+            if not isinstance(depends, Iterable) or isinstance(
+                depends, (str, bytes, Mapping)
+            ):
                 raise TypeError(f"{name}.depends must be a collection of plugin names")
             dependencies = tuple(depends)
             if any(not isinstance(dep, str) or not dep.strip() for dep in dependencies):
@@ -435,7 +453,10 @@ class ConfigManager(object):
             loaders[name] = load
 
         try:
-            return [(name, loaders[name]) for name in TopologicalSorter(graph).static_order()]
+            return [
+                (name, loaders[name])
+                for name in TopologicalSorter(graph).static_order()
+            ]
         except CycleError as exc:
             chain = " -> ".join(exc.args[1])
             raise ValueError(f"Configuration dependency cycle: {chain}") from exc
@@ -459,34 +480,34 @@ class ConfigManager(object):
         if self._ready or self._instance_config is not None:
             raise RuntimeError("Configuration files can only be loaded once at startup")
         if os.path.exists(self.INSTANCE_CONFIG_FILE):
-            logger.info("Loading Instance Config from {0}"
-                         "".format(self.INSTANCE_CONFIG_FILE))
+            logger.info(f"Loading Instance Config from {self.INSTANCE_CONFIG_FILE}")
             self._instance_config = run_path(self.INSTANCE_CONFIG_FILE)
         else:
             self._instance_config = {}
 
         if os.path.exists(self.LOCAL_CONFIG_FILE):
-            logger.info("Loading Local Config from {0}"
-                         "".format(self.LOCAL_CONFIG_FILE))
+            logger.info(f"Loading Local Config from {self.LOCAL_CONFIG_FILE}")
             self._local_config = run_path(self.LOCAL_CONFIG_FILE)
         else:
             self._local_config = {}
 
         try:
             self._environment_overrides = {}
-            if self.ALLOW_ENVIRONMENT_OVERRIDES:
-                if self.ENVIRONMENT_OVERRIDE_PREFIX:
-                    for key, value in os.environ.items():
-                        if key.startswith(self.ENVIRONMENT_OVERRIDE_PREFIX):
-                            logger.info("Environment Config Override : %s", key)
-                            self._environment_overrides[key[len(self.ENVIRONMENT_OVERRIDE_PREFIX):]] = value
+            if self.ALLOW_ENVIRONMENT_OVERRIDES and self.ENVIRONMENT_OVERRIDE_PREFIX:
+                for key, value in os.environ.items():
+                    if key.startswith(self.ENVIRONMENT_OVERRIDE_PREFIX):
+                        logger.info("Environment Config Override : %s", key)
+                        self._environment_overrides[
+                            key[len(self.ENVIRONMENT_OVERRIDE_PREFIX) :]
+                        ] = value
         except KeyError:
             pass
 
         manifest = Path(self.EXTERNAL_CONFIG_SOURCES)
         fragments = manifest.with_suffix(".d")
         if manifest.exists() or (
-            fragments.is_dir() and any(
+            fragments.is_dir()
+            and any(
                 entry.suffix in {".yaml", ".yml", ".d"} for entry in fragments.iterdir()
             )
         ):
@@ -494,31 +515,23 @@ class ConfigManager(object):
             self._external_configs = ConfigExternalSources(manifest)
 
     @property
-    def INSTANCE_CONFIG(self):
+    def INSTANCE_CONFIG(self) -> dict[str, Any] | None:
         return self._instance_config
 
     @property
-    def LOCAL_CONFIG(self):
+    def LOCAL_CONFIG(self) -> dict[str, Any] | None:
         return self._local_config
 
     @property
-    def EXTERNAL_CONFIG(self):
+    def EXTERNAL_CONFIG(self) -> ConfigExternalSources | None:
         return self._external_configs
 
     @property
-    def ENVIRONMENT_OVERRIDES(self):
+    def ENVIRONMENT_OVERRIDES(self) -> dict[str, object] | None:
         return self._environment_overrides
 
-    def load_elements(self, elements, doc=''):
-        """
-        Loads the constants and/or options in the provided list into
-        the config namespace.
-
-        :param elements: `list` of :class:`ConfigConstant` or
-                          :class:`ConfigOption` or
-                          :class:`ConfigOptionConstruct`
-        :return: None
-        """
+    def load_elements(self, elements: Iterable[ConfigElement], doc: str = "") -> None:
+        """Bind unique settings in order and snapshot their diagnostic values."""
         _doc_part = []
         owner = self._current_plugin or doc or "<direct declaration>"
         for element in elements:
@@ -529,116 +542,63 @@ class ConfigManager(object):
                     f"first declared by {previous}"
                 )
             if element.name in self.__dict__ or hasattr(type(self), element.name):
-                raise ValueError(f"Setting {element.name!r} in {owner} conflicts with the manager")
+                raise ValueError(
+                    f"Setting {element.name!r} in {owner} conflicts with the manager"
+                )
             self._declared_by[element.name] = owner
             element.ctx = self.__dict__
-            element.ctx['os'] = os
+            element.ctx["os"] = os
             try:
                 value = element.value
             except Exception as exc:
                 if element.masked:
                     # Parser messages can include the entire input.
-                    raise ValueError(f"Failed to resolve masked setting {element.name}") from None
+                    raise ValueError(
+                        f"Failed to resolve masked setting {element.name}"
+                    ) from None
                 exc.add_note(f"While resolving configuration setting {element.name}")
                 raise
             setattr(self, element.name, value)
             _doc_part.append(element.doc_render())
         self._docs.append([_doc_part, doc])
 
-    def instance_path(self, path):
+    def instance_path(self, path: str | Path) -> str:
         return os.path.join(self.INSTANCE_ROOT, path)
 
     @property
-    def docs(self):
+    def docs(self) -> list[list[Any]]:
         return self._docs
 
-    def doc_render(self):
-        """Returns a dictionary of documentation for the options.
-
-        The dictionary is keyed by the names of the option groups. 
-        The value for each group is a dictionary keyed by the names 
-        of the options in that group. 
-        
-        Each option value is a dictionary with the keys:
-        
-        doc
-            The documentation string for the option.
-
-        default
-            The default value for the option.
-
-        value
-            The value of the option after all configuration files have been
-            read.
-
-        source
-            The filename of the configuration file from which the option was
-            read, or None if the option was not read from a configuration
-            file.
-
-        (doc generated mostly by GitHub Copilot)
-
-        """
+    def doc_render(self) -> dict[str, dict[str, dict[str, object]]]:
+        """Group descriptions, defaults, diagnostic values and sources by heading."""
         rv = {}
         for section, name in self._docs:
             items = rv.setdefault(name, {})
             for oname, doc, default, masked_value, source in section:
-                items[oname] = {'doc': doc, 'default': default,
-                                'value': masked_value, 'source': source}
+                items[oname] = {
+                    "doc": doc,
+                    "default": default,
+                    "value": masked_value,
+                    "source": source,
+                }
         return rv
 
-    def json_render(self):
-        """Render the config as a dict suitable for JSON encoding.
-
-        The structure is as follows:
-
-            {
-                'section1': {
-                    'item1': {
-                        'value': 'value1',
-                        'source': 'source1',
-                    },
-                    'item2': {
-                        'value': 'value2',
-                        'source': 'source2',
-                    },
-                },
-                'section2': {
-                    'item1': {
-                        'value': 'value1',
-                        'source': 'source1',
-                    },
-                    'item2': {
-                        'value': 'value2',
-                        'source': 'source2',
-                    },
-                },
-            }
-
-        (doc generated mostly by GitHub Copilot)
-
-        :returns: a dict of the config.
-        """
+    def json_render(self) -> dict[str, dict[str, dict[str, object]]]:
+        """Group diagnostic values and sources by heading for JSON encoding."""
         rv = {}
         for section, name in self._docs:
             items = rv.setdefault(name, {})
-            for oname, doc, default, masked_value, source in section:
-                items[oname] = {'value': masked_value, 'source': source}
+            for oname, _, _, masked_value, source in section:
+                items[oname] = {"value": masked_value, "source": source}
         return rv
 
-    def log_render(self):
-        """This method logs the rendered configuration. It loops through
-        the sections and names of the configuration, and prints the
-        value of each option, as well as its source (the file in which
-        it was defined). The value is masked if the option is sensitive.
-
-        (doc generated mostly by GitHub Copilot)
-        """
+    def log_render(self) -> None:
+        """Log the diagnostic values and sources for each group."""
         for section, name in self._docs:
-            logger.info('--------------------------------')
+            logger.info("--------------------------------")
             logger.info(f"{name.upper()} : ")
             for oname, _, _, masked_value, source in section:
-                logger.info("    {0:30} :  {1}     ({2})".format(oname, masked_value, source))
+                logger.info(f"    {oname:30} :  {masked_value}     ({source})")
 
 
 class InstanceNotFoundError(FileNotFoundError):
@@ -646,16 +606,25 @@ class InstanceNotFoundError(FileNotFoundError):
 
 
 def _instance_candidates(instance_name: str) -> list[Path]:
-    if (not instance_name or instance_name in {".", ".."}
-            or "/" in instance_name or "\\" in instance_name):
-        raise ValueError("Expected a non-empty Tendril instance name without separators")
+    if (
+        not instance_name
+        or instance_name in {".", ".."}
+        or "/" in instance_name
+        or "\\" in instance_name
+    ):
+        raise ValueError(
+            "Expected a non-empty Tendril instance name without separators"
+        )
     override = os.environ.get("TENDRIL_INSTANCE_ROOT")
     if override is not None:
         if not override.strip():
             raise ValueError("TENDRIL_INSTANCE_ROOT cannot be empty")
         return [Path(override).expanduser().absolute()]
     home = Path.home()
-    roots = [home / f".{instance_name}" / "tendril", Path("/etc") / instance_name / "tendril"]
+    roots = [
+        home / f".{instance_name}" / "tendril",
+        Path("/etc") / instance_name / "tendril",
+    ]
     if instance_name == "tendril":
         roots.append(home / ".tendril")
     return roots
@@ -683,72 +652,92 @@ def _instance_root(candidates: list[Path], instance_name: str) -> Path:
     raise InstanceNotFoundError("No default Tendril instance")
 
 
-def generate_constants(instance_name: str):
+def generate_constants(
+    instance_name: str,
+) -> tuple[
+    list[ConfigConstant],
+    list[ConfigConstant],
+    list[ConfigConstant],
+    list[ConfigConstant],
+]:
     candidates = _instance_candidates(instance_name)
     root = _instance_root(candidates, instance_name)
     # ConfigConstant accepts Python expressions. Quote user-supplied literals.
     config_constants_basic = [
         ConfigConstant("INSTANCE_NAME", repr(instance_name), "Instance name."),
-        ConfigConstant("INSTANCE_ROOT_CANDIDATES", repr([str(p) for p in candidates]),
-                       "Instance directories in search order."),
-        ConfigConstant("INSTANCE_ROOT", repr(str(root)), "Selected instance directory."),
+        ConfigConstant(
+            "INSTANCE_ROOT_CANDIDATES",
+            repr([str(p) for p in candidates]),
+            "Instance directories in search order.",
+        ),
+        ConfigConstant(
+            "INSTANCE_ROOT", repr(str(root)), "Selected instance directory."
+        ),
     ]
 
     config_constants_environment = [
         ConfigConstant(
-            'ALLOW_ENVIRONMENT_OVERRIDES',
+            "ALLOW_ENVIRONMENT_OVERRIDES",
             "True",
-            'Whether config options can be overridden from the environment.'
+            "Whether config options can be overridden from the environment.",
         ),
         ConfigConstant(
-            'ENVIRONMENT_OVERRIDE_PREFIX',
+            "ENVIRONMENT_OVERRIDE_PREFIX",
             "'{}_'.format(INSTANCE_NAME.upper())",
-            'Environment variable name prefix.'
+            "Environment variable name prefix.",
         ),
     ]
 
     config_constants_redirected = [
         ConfigConstant(
-            'INSTANCE_CONFIG_FILE',
+            "INSTANCE_CONFIG_FILE",
             "os.path.join(INSTANCE_ROOT, 'instance_config.py')",
-            'Path to the tendril instance configuration.'
+            "Path to the tendril instance configuration.",
         ),
         ConfigConstant(
-            'LOCAL_CONFIG_FILE',
+            "LOCAL_CONFIG_FILE",
             "os.path.join(INSTANCE_ROOT, 'local_config_overrides.py')",
-            'Path to local overrides to the instance configuration.'
+            "Path to local overrides to the instance configuration.",
         ),
     ]
 
     config_constants_external = [
         ConfigConstant(
-            'EXTERNAL_CONFIG_SOURCES',
+            "EXTERNAL_CONFIG_SOURCES",
             "os.path.join(INSTANCE_ROOT, 'external_configs.yaml')",
-            "Path to a yaml definition file mapping to external config sources."
+            "Path to a yaml definition file mapping to external config sources.",
         )
     ]
-    return config_constants_environment, config_constants_basic, config_constants_redirected, config_constants_external
+    return (
+        config_constants_environment,
+        config_constants_basic,
+        config_constants_redirected,
+        config_constants_external,
+    )
 
 
-def install_config(manager, instance_name):
-    config_constants_environment, \
-    config_constants_basic, \
-    config_constants_redirected, \
-    config_constants_external = generate_constants(instance_name)
+def install_config(manager: ConfigManager, instance_name: str) -> None:
+    (
+        config_constants_environment,
+        config_constants_basic,
+        config_constants_redirected,
+        config_constants_external,
+    ) = generate_constants(instance_name)
 
-    manager.load_elements(config_constants_basic,
-                          doc="Tendril Default Instance Root")
+    manager.load_elements(config_constants_basic, doc="Tendril Default Instance Root")
 
-    manager.load_elements(config_constants_environment,
-                          doc="Environment Variable Override Configuration")
+    manager.load_elements(
+        config_constants_environment, doc="Environment Variable Override Configuration"
+    )
 
-    logger.info("Using Instance Root {}".format(manager.INSTANCE_ROOT))
+    logger.info(f"Using Instance Root {manager.INSTANCE_ROOT}")
 
-    manager.load_elements(config_constants_redirected,
-                          doc="Tendril Configuration Paths")
+    manager.load_elements(
+        config_constants_redirected, doc="Tendril Configuration Paths"
+    )
 
-    manager.load_elements(config_constants_external,
-                          doc="External Configuration Sources")
+    manager.load_elements(
+        config_constants_external, doc="External Configuration Sources"
+    )
 
     manager.load_config_files()
-    

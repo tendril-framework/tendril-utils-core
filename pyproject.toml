@@ -17,6 +17,7 @@ dependencies = ["loguru", "rich", "tendril-utils-yaml>=0.3.0", "pydantic>=2.11"]
 tendril-versions = "tendril.utils.versions:main"
 
 [project.urls]
+Documentation = "https://tendril-utils-core.readthedocs.io/en/latest/"
 Source = "https://github.com/tendril-framework/tendril-utils-core"
 Issues = "https://github.com/tendril-framework/tendril-utils-core/issues"
 
@@ -33,13 +34,13 @@ dev = ["tox>=4.22", "tox-uv", "build", "twine", {include-group="test"}, {include
 source = "vcs"
 
 [tool.hatch.build]
-exclude = ["**/.gitkeep", "**/__pycache__"]
+exclude = ["/docs/_static", "/docs/_templates", "/docs/_build", "**/.gitkeep", "**/__pycache__"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tendril"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/README.rst", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml", "/tox.ini"]
+include = ["/src", "/tests", "/docs", "/README.rst", "/LICENSE", "/CHANGELOG.md", "/CONTRIBUTING.md", "/pyproject.toml", "/tox.ini"]
 
 [tool.ruff]
 target-version = "py312"

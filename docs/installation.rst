@@ -1,52 +1,41 @@
+Installation and upgrades
+=========================
 
-Installation
-============
-
-Installation from PyPI
-----------------------
-
-``tendril-utils-core`` can be installed normally from the Python Package Index.
-Note that you will need write access to your python packages folder. This
-means you will have to install as root or with sudo on most linux distributions,
-unless you are installing to a virtual environment you can write to.
+Use a Python 3.12 or newer virtual environment. To install a published
+release and check which version is active, run
 
 .. code-block:: console
 
-    $ pip install tendril-utils-core
+   $ python -m pip install tendril-utils-core
+   $ python -c "from importlib.metadata import version; print(version('tendril-utils-core'))"
 
-
-Installation from Sources
--------------------------
-
-The sources can be downloaded from the project's
-`github releases <https://github.com/tendril-framework/tendril-utils-core/releases>`_.
-While this is the least convenient method of installation, it does have the
-advantage of making the least assumptions about your environment.
-
-You will have to ensure the following dependencies are installed and available
-in your python environment by whatever means you usually use.
-
-    - six
-
-``sudo`` may be necessary if you are not installing into a virtual environment.
-
+For the revision described here, install from the root of a Git checkout
+with history and tags. The build derives the version from Git.
 
 .. code-block:: console
 
-    $ python setup.py install
+   $ python -m pip install .
+   $ tendril-versions
 
+The console command prints a JSON report to stdout. Diagnostics go to
+stderr. An implicit default instance may be absent. An explicitly selected
+instance must exist. The command also works with core alone.
 
-Installation for Development
-----------------------------
+.. _migration:
 
-Installation from the repository is the most convenient installation method
-if you intend to modify the code, either for your own use or to contribute to
-``tendril-utils-core``. ``sudo`` may be necessary if you are not installing
-into a virtual environment.
+Upgrading from the 0.6 series
+-----------------------------
 
-.. code-block:: console
+* Replace imports of ``tendril.utils.pydantic`` with
+  ``tendril.utils.pydantic_ext``. Use Pydantic 2.11 or later.
+* Keep both ``tendril`` and ``tendril.utils`` implicit when distributing
+  sibling modules. An initializer in either directory can hide other portions.
+* Call ``log.init()`` at the application entry point before loading configuration.
+  Library imports leave host handlers in place.
+* If using ``tendril-config``, upgrade it together with core to a compatible
+  revision supporting lazy startup. Give each setting a unique name and
+  declare every plugin prerequisite. Restart after changing instance files.
 
-    $ git clone https://github.com/tendril-framework/tendril-utils-core.git
-    $ cd tendril-utils-core
-    $ pip install -e .
-
+To build the HTML guide, install the docs extra with
+``python -m pip install ".[docs]"`` and run
+``python -m sphinx -W -b html docs _build/html`` from the checkout.

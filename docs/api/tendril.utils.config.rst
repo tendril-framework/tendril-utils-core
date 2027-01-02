@@ -1,8 +1,8 @@
+Configuration
+=============
 
-.. automodule:: tendril.utils.config
-    :members:
-    :undoc-members:
-    :show-inheritance:
+.. module:: tendril.utils.config
+
 
 Configuration plugins
 ---------------------
@@ -103,3 +103,29 @@ The application receives the full objects. Diagnostics replace the default
 expression and show counts such as ``<dict: 5231 entries>`` for dictionaries,
 item counts for lists and tuples, and lengths for strings. Scalars remain
 unchanged. Masking takes precedence over summarisation.
+
+Manager and declarations
+------------------------
+
+.. autoclass:: ConfigManager
+   :members: init, load_elements, instance_path, doc_render, json_render, log_render
+   :undoc-members:
+
+.. autoclass:: ConfigConstant
+
+.. autoclass:: ConfigOption
+
+.. autofunction:: bool_parser
+
+.. autoclass:: ConfigExternalSources
+   :members: get
+
+.. autoclass:: ConfigExternalJSONSource
+
+.. autoexception:: InstanceNotFoundError
+
+.. autoexception:: ExternalConfigMissingError
+
+.. autoexception:: ExternalConfigFormatError
+
+.. autoexception:: ExternalConfigKeyError

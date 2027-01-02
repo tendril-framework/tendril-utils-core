@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Build the six-module guide with tendril-sphinx and verify installed packages in shared CI.
+- Check tag, modules, namespaces and console entry point before a reviewed release.
+- Complete inline annotations for configuration and callable execution.
+- Return masked diagnostic strings and null directly without JSON probing.
+
 - Preserve all settings in dictionary reports when groups share a heading.
 
 - Check required plugin dependencies and loader signatures before startup.

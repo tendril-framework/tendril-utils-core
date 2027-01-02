@@ -147,3 +147,6 @@ fabric.properties
 # Local development
 uv.lock
 .ruff_cache/
+
+/_build/
+.pytest_cache/

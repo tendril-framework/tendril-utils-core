@@ -8,6 +8,13 @@ helpers, Pydantic model types and a colour palette.
 The distribution contributes modules under ``tendril.utils`` and installs
 the ``tendril-versions`` command. It shares that namespace with other packages.
 
+Installation
+------------
+
+Use Python 3.12 or newer. Run ``python -m pip install .`` from a Git checkout
+with tags to install this revision. The published package is available as
+``tendril-utils-core``. See ``docs/installation.rst`` for upgrade instructions.
+
 Using the utilities
 -------------------
 
@@ -90,7 +97,8 @@ Development
 -----------
 
 Use Python 3.12 or newer with tox and tox-uv. Run ``python -m tox -e py``
-to test the installed wheel. See AGENTS.md for the review process.
+to test the installed wheel. Run ``python -m tox -e lint,types,docs`` for
+static checks and the HTML guide. See CONTRIBUTING.md for release checks.
 
 Chintalagiri Shashank. Distributed under AGPL-3.0-or-later.
 The palette module retains its own MIT notice.

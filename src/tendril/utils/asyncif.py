@@ -1,9 +1,10 @@
-
 import asyncio
 import inspect
 import threading
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-
+from types import TracebackType
+from typing import overload
 
 # ---------------------------------------------------------------------
 # Per-thread event loop reuse
@@ -16,14 +17,15 @@ class AsyncLoopContext:
     Context manager that provides a reusable asyncio event loop
     for all async executions within the same thread.
 
-    Example:
+    Example::
+
         with AsyncLoopContext():
             val1 = run_callable_blocking(async_func1)
             val2 = run_callable_blocking(async_func2)
             # both reuse the same loop
     """
 
-    def __enter__(self):
+    def __enter__(self) -> asyncio.AbstractEventLoop:
         if getattr(_local, "loop", None):
             raise RuntimeError("AsyncLoopContext already active in this thread")
         loop = asyncio.new_event_loop()
@@ -31,7 +33,12 @@ class AsyncLoopContext:
         _local.loop = loop
         return loop
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
         loop = getattr(_local, "loop", None)
         if loop:
             try:
@@ -41,12 +48,27 @@ class AsyncLoopContext:
                 asyncio.set_event_loop(None)
 
 
-def run_callable_blocking(func, *args, **kwargs):
+@overload
+def run_callable_blocking[**P, T](
+    func: Callable[P, Awaitable[T]], *args: P.args, **kwargs: P.kwargs
+) -> T: ...
+
+
+@overload
+def run_callable_blocking[**P, T](
+    func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> T: ...
+
+
+def run_callable_blocking[**P](
+    func: Callable[P, object], *args: P.args, **kwargs: P.kwargs
+) -> object:
     """
     Execute a callable (sync or async) and block until result is available.
 
     - Sync functions run directly.
-    - Async functions run in:
+    - Async functions run in the following contexts
+
         * an existing AsyncLoopContext (if active),
         * or a temporary loop (if no loop and no active context),
         * or a background thread if already inside a running loop.
@@ -73,7 +95,8 @@ def run_callable_blocking(func, *args, **kwargs):
         running_loop = None
 
     if running_loop:
-        def _runner(coro):
+
+        def _runner(coro: Awaitable[object]) -> object:
             inner_loop = asyncio.new_event_loop()
             asyncio.set_event_loop(inner_loop)
             try:
@@ -96,7 +119,21 @@ def run_callable_blocking(func, *args, **kwargs):
         loop.close()
 
 
-async def run_callable_async(func, *args, **kwargs):
+@overload
+async def run_callable_async[**P, T](
+    func: Callable[P, Awaitable[T]], *args: P.args, **kwargs: P.kwargs
+) -> T: ...
+
+
+@overload
+async def run_callable_async[**P, T](
+    func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> T: ...
+
+
+async def run_callable_async[**P](
+    func: Callable[P, object], *args: P.args, **kwargs: P.kwargs
+) -> object:
     """
     Execute a callable and resolve one level of awaitability.
 
@@ -115,4 +152,3 @@ async def run_callable_async(func, *args, **kwargs):
     if inspect.isawaitable(result):
         return await result
     return result
-

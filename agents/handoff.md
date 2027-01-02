@@ -145,3 +145,30 @@ original test locations, source pytest passed 108 tests on each version and
 both wheel builds passed 108 on 3.12. Scoped ty and new-test Ruff passed.
 Only grouped dictionary rendering changes. No added dependencies or caller
 migration. Check CI and the config dependency floor before publication.
+
+## 2027-01-02 — Core documentation, typing and release checks
+
+Reviewed 701079619ddf1acc182026c7a1705f0469594f4a with tendril-config
+b23c4590047c5df5a4a78e2f4ca650c0021f7cee. Confirmed the six test transfers
+and repeated-heading fix. No new runtime requirements or moved symbols.
+The callable overloads represent one level of awaiting. The existing executor
+and loop ownership stay unchanged. Masked diagnostics bypass JSON probing.
+The JSON compatibility check handles normal encoding exceptions and lets
+unexpected failures surface. The source test originally swallowed a mock
+assertion. It now verifies that the serializer was never called.
+
+Baseline pytest passed 98 tests. In isolated local Git history, built v0.0.1
+and a following development revision with python -m build --no-isolation.
+Twine strict checks passed. tests/check_release.py accepted matching artifacts
+and rejected a mismatched tag. Direct and sdist-built wheels each passed 100
+tests via python -I -m pytest on 3.12 and 3.13. With locally supplied runtime
+dependencies, uv pip check, fresh imports of all six modules, the installed
+CLI without an instance and YAML coexistence after uninstall passed. Companion
+pytest passed 10 tests on each interpreter. Ruff check, format --check and ty
+passed. Sphinx -W built HTML, EPUB and PDF. Checked 13 Python examples.
+
+Offline tox could not resolve dependencies. Check the shared workflow on
+3.12–3.15 and verify the pypi environment and Trusted Publisher before tagging.
+CI targets main. Rename the default branch before merge. Confirm the Read the Docs
+build and update the portal link after subproject integration. The synthetic
+tag is local test data only. No upstream tag or release was created.

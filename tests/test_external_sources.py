@@ -100,6 +100,7 @@ def test_fragment_order(manifest: Path, base: bool) -> None:
         dest = manifest if name == "base" else folder / f"{name}.yaml"
         write(dest, source(file, CHOICE="name", **{f"FROM_{name}": "name"}))
     manager = FixtureManager("fixture", None, [])
+    assert manager.EXTERNAL_CONFIG is not None
     assert manager.EXTERNAL_CONFIG.get("CHOICE") == ("base" if base else "10")
     assert manager.EXTERNAL_CONFIG.get("FROM_20") == "20"
 
@@ -119,7 +120,9 @@ def test_shared_tag_list(
     with patch("json.load", wraps=json.load) as read:
         manager = FixtureManager("fixture", None, [])
         assert read.call_count == 1
-    with patch("json.dumps", side_effect=AssertionError("serialized a summary")):
+    with patch(
+        "json.dumps", side_effect=AssertionError("serialized a summary")
+    ) as dump:
         manager.load_elements(
             [
                 ConfigOption("TAGS", "None", "", summarize=True),
@@ -128,12 +131,12 @@ def test_shared_tag_list(
             ],
             "machine",
         )
+    dump.assert_not_called()
     assert manager.TAGS == tags
-    assert (
-        manager.TAGS
-        is manager.COPY
-        is manager.EXTERNAL_CONFIG.get("DOC")["plc"]["tags"]
-    )
+    assert manager.EXTERNAL_CONFIG is not None
+    document = manager.EXTERNAL_CONFIG.get("DOC")
+    assert isinstance(document, dict)
+    assert manager.TAGS is manager.COPY is document["plc"]["tags"]
     assert manager.FLAGS == [True, None]
     assert manager.doc_render()["machine"]["TAGS"]["value"] == "<dict: 5231 entries>"
     assert manager.json_render()["machine"]["FLAGS"]["value"] == "<list: 2 items>"

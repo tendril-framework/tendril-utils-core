@@ -1,0 +1,10 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    uses: tendril-framework/tendril-workflows/.github/workflows/validate.yml@v1

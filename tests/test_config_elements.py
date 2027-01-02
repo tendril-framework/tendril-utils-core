@@ -40,6 +40,7 @@ def test_expression_parser_and_binding() -> None:
 
         manager.__dict__["tick"] = tick
         manager.load_elements([ConfigConstant("ROOT", repr("data"), "")], "roots")
+        assert manager.ENVIRONMENT_OVERRIDES is not None
         manager.ENVIRONMENT_OVERRIDES["PATH"] = "ignored"
         manager.load_elements([port, path], "section")
         assert manager.PORT == number == port.value
@@ -62,8 +63,11 @@ def test_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
 
     manager = Manager("fixture", None, [])
     monkeypatch.setattr(manager, "_external_configs", External())
+    assert manager.ENVIRONMENT_OVERRIDES is not None
     manager.ENVIRONMENT_OVERRIDES.update(A=False, F="1 + 2")
+    assert manager.LOCAL_CONFIG is not None
     manager.LOCAL_CONFIG.update(A="local", B=0)
+    assert manager.INSTANCE_CONFIG is not None
     manager.INSTANCE_CONFIG.update(A=1, B=2, C=None)
     manager.load_elements([ConfigOption(k, "3 + 4", "") for k in "ABCDEF"], "order")
     results = manager.json_render()["order"]
@@ -108,6 +112,7 @@ def test_masking(
 
 def test_masked_parser_failure() -> None:
     manager = Manager("fixture", None, [])
+    assert manager.ENVIRONMENT_OVERRIDES is not None
     manager.ENVIRONMENT_OVERRIDES["PIN"] = "unprintable"
     option = ConfigOption("PIN", "None", "", parser=int, masked=True)
     with pytest.raises(ValueError, match="PIN") as error:

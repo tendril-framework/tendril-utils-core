@@ -1,37 +1,38 @@
-
 import asyncio
 import threading
 import time
+
 import pytest
 
 from tendril.utils.asyncif import (
-    run_callable_blocking,
-    run_callable_async,
     AsyncLoopContext,
+    run_callable_async,
+    run_callable_blocking,
 )
 
 # ---------------------------------------------------------------------
 # Helper functions
 # ---------------------------------------------------------------------
 
-def sync_add(a, b):
+
+def sync_add(a: int, b: int) -> int:
     """Simple synchronous callable."""
     time.sleep(0.05)
     return a + b
 
 
-async def async_add(a, b):
+async def async_add(a: int, b: int) -> int:
     """Simple async callable."""
     await asyncio.sleep(0.05)
     return a + b
 
 
-def sync_raises():
+def sync_raises() -> None:
     """Synchronous callable that raises."""
     raise ValueError("sync error")
 
 
-async def async_raises():
+async def async_raises() -> None:
     """Async callable that raises."""
     await asyncio.sleep(0.01)
     raise ValueError("async error")
@@ -41,27 +42,28 @@ async def async_raises():
 # Blocking execution tests
 # ---------------------------------------------------------------------
 
-def test_run_callable_blocking_sync_function():
+
+def test_run_callable_blocking_sync_function() -> None:
     result = run_callable_blocking(sync_add, 2, 3)
     assert result == 5
 
 
-def test_run_callable_blocking_async_function():
+def test_run_callable_blocking_async_function() -> None:
     result = run_callable_blocking(async_add, 2, 3)
     assert result == 5
 
 
-def test_run_callable_blocking_error_sync():
+def test_run_callable_blocking_error_sync() -> None:
     with pytest.raises(ValueError, match="sync error"):
         run_callable_blocking(sync_raises)
 
 
-def test_run_callable_blocking_error_async():
+def test_run_callable_blocking_error_async() -> None:
     with pytest.raises(ValueError, match="async error"):
         run_callable_blocking(async_raises)
 
 
-def test_run_callable_blocking_reuses_context_loop():
+def test_run_callable_blocking_reuses_context_loop() -> None:
     """Ensure AsyncLoopContext reuses a single loop."""
     with AsyncLoopContext() as loop:
         loop_id = id(loop)
@@ -71,19 +73,20 @@ def test_run_callable_blocking_reuses_context_loop():
         assert id(asyncio.get_event_loop()) == loop_id
 
 
-def test_run_callable_blocking_context_loop_closed():
+def test_run_callable_blocking_context_loop_closed() -> None:
     """Ensure context closes the loop."""
     with AsyncLoopContext() as loop:
         run_callable_blocking(async_add, 1, 2)
+    assert loop.is_closed()
     with pytest.raises(RuntimeError):
         asyncio.get_event_loop()  # no active loop now
 
 
-def test_run_callable_blocking_threadsafe_execution():
+def test_run_callable_blocking_threadsafe_execution() -> None:
     """Ensure async functions can run from multiple threads safely."""
     results = []
 
-    def worker(x):
+    def worker(x: int) -> None:
         res = run_callable_blocking(async_add, x, 1)
         results.append(res)
 
@@ -96,9 +99,10 @@ def test_run_callable_blocking_threadsafe_execution():
     assert sorted(results) == [i + 1 for i in range(5)]
 
 
-def test_run_callable_blocking_inside_running_loop():
+def test_run_callable_blocking_inside_running_loop() -> None:
     """Ensure it runs async callable from inside another running loop."""
-    async def inner():
+
+    async def inner() -> int:
         # Call blocking wrapper from within async context
         return run_callable_blocking(async_add, 3, 4)
 
@@ -110,26 +114,27 @@ def test_run_callable_blocking_inside_running_loop():
 # Async execution tests
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_run_callable_async_with_async_function():
+async def test_run_callable_async_with_async_function() -> None:
     result = await run_callable_async(async_add, 2, 3)
     assert result == 5
 
 
 @pytest.mark.asyncio
-async def test_run_callable_async_with_sync_function():
+async def test_run_callable_async_with_sync_function() -> None:
     result = await run_callable_async(sync_add, 3, 2)
     assert result == 5
 
 
 @pytest.mark.asyncio
-async def test_run_callable_async_error_sync():
+async def test_run_callable_async_error_sync() -> None:
     with pytest.raises(ValueError, match="sync error"):
         await run_callable_async(sync_raises)
 
 
 @pytest.mark.asyncio
-async def test_run_callable_async_error_async():
+async def test_run_callable_async_error_async() -> None:
     with pytest.raises(ValueError, match="async error"):
         await run_callable_async(async_raises)
 
@@ -153,7 +158,7 @@ async def test_run_callable_async_does_not_block_event_loop() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_callable_async_with_event_loop_running():
+async def test_run_callable_async_with_event_loop_running() -> None:
     """Ensure async version works inside an active event loop."""
     result = await run_callable_async(async_add, 5, 10)
     assert result == 15
