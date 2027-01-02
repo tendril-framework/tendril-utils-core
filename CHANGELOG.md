@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Check required plugin dependencies and loader signatures before startup.
+- Reject duplicate settings, manager attribute collisions and runtime file reloads.
+
 - Load external_configs.d without a base file and support required JSON files.
 - Fall through missing paths while preserving explicit null. Map an empty path to the full document.
 - Reuse JSON data within one load and support summarize=True for large settings.

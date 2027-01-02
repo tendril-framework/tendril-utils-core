@@ -15,8 +15,8 @@ modules:
       run_callable_async: []
   tendril.utils.config:
     purpose: Assemble configuration supplied by independent packages through depends and load(manager).
-    evidence: [src/tendril/utils/config.py, tests/test_external_sources.py, docs/api/tendril.utils.config.rst]
-    constraints: Direct construction is eager by default. Lazy managers initialise once on init() or public access. Failed startup is terminal.
+    evidence: [src/tendril/utils/config.py, tests/test_config_plugins.py, tests/test_external_sources.py, docs/api/tendril.utils.config.rst]
+    constraints: Direct construction is eager by default. Lazy managers initialise once on init() or public access. Require all fully qualified dependencies. Run synchronous load(manager) once in dependency order. Setting names must be unique. Failure is terminal with no rollback or reload.
     review_when: Preserve expression evaluation once per binding, partial masking, first present values including null and bounded summaries for shared machine data.
     callers:
       ConfigExternalSources: []
@@ -130,7 +130,7 @@ modules:
       get_namespace_package_names:
       - package: tendril-utils-core
         revision: 8df5659c4f74dd2ca566465b551a5c8b5a0a2a55
-        at: src/tendril/utils/config.py#ConfigManager._load_configs
+        at: src/tendril/utils/config.py#ConfigManager._plugin_plan
         relies_on: Imports discovered direct children by qualified name before checking depends.
       get_namespace_package_locations: []
       get_namespace_packages: []

@@ -77,8 +77,10 @@ Exit closes the context's loop. Keep loop-bound resources on their own loop.
 RGB triples in the range 0 to 1. Copy the list before editing it.
 
 **Configuration.** The core supplies ``ConfigManager``, ``ConfigConstant``
-and ``ConfigOption`` in ``tendril.utils.config``. Plugins declare ``depends``
-and implement ``load(manager)``. The separate ``tendril-config`` package
+and ``ConfigOption`` in ``tendril.utils.config``. Plugins list required
+module names in ``depends`` and implement synchronous ``load(manager)``.
+Missing dependencies, cycles and duplicate settings stop startup. Restart
+the process to change configuration. The separate ``tendril-config`` package
 provides ``from tendril import config``. With the matching lazy manager,
 call ``config.init()`` at startup or access a setting to initialise once.
 Initialise application logging first. Direct construction of ConfigManager

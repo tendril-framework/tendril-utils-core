@@ -4,6 +4,31 @@
     :undoc-members:
     :show-inheritance:
 
+Configuration plugins
+---------------------
+
+Each direct plugin declares its required modules by fully qualified name.
+Use ``depends = []`` for a plugin with no prerequisites. For example::
+
+    from tendril.utils.config import ConfigOption
+
+    depends = ["tendril.config.core"]
+
+    def load(manager):
+        manager.load_elements([
+            ConfigOption("WORKERS", "4", "Worker count", parser=int),
+        ], doc="Workers")
+
+Keep module imports free of startup actions. The manager imports plugins and
+checks dependencies before calling any loader. Missing or excluded requirements
+and cycles stop startup. Each synchronous loader runs once after its dependencies.
+Declare any order you rely on. Each setting name must be unique across all
+groups and plugins and must leave manager attributes intact.
+
+A loader exception stops startup. Earlier effects remain in place and later
+calls to ``init()`` re-raise the failure. Restart the application to retry or
+read changed configuration files.
+
 Resolving and displaying settings
 ---------------------------------
 

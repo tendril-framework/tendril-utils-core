@@ -116,3 +116,20 @@ dependencies and synthetic versions. Both installed pairs passed a standalone
 plugin probe with a directory-only manifest and 5,231 tags. Scoped ty passed
 for config.py and the new tests. Ruff passed for the new tests. Offline tox
 could not provision pytest. The remaining release matrix is pending.
+
+## 2027-01-02 — One-time configuration plugin loading
+
+Core 74002d40 with tendril-config 15399e7c. ConfigManager validates all
+required plugin names and cycles before calling synchronous load(manager).
+Declare ordering in depends. Move import-time work into load. Rename duplicate
+settings and names that shadow manager attributes. A failure stops startup
+without rollback or retry. Restart to read changed files. No second hook,
+new import path, dependency or companion package change is required.
+
+Source pytest passed 65 core and 33 config tests each on 3.12 and 3.13.
+Both direct and sdist-built wheel pairs passed 98 tests each on 3.12 with
+local dependencies and synthetic versions. A fresh application of both patches
+passed 106 tests including eight restored external-source tests on 3.12.
+Scoped ty passed for config and the new tests. Ruff passed for the new tests.
+Offline tox could not provision test dependencies. Full CI remains pending.
+Record the plugin contract in tendril-development after owner review.

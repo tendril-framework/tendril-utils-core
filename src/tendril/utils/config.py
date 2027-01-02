@@ -31,8 +31,11 @@ TODO Describe Architecture and Usage somewhere
 import os
 import json
 import importlib
+import inspect
 import logging
+from collections.abc import Callable, Iterable, Mapping
 from functools import cached_property
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from runpy import run_path
 from threading import RLock, get_ident
@@ -346,7 +349,9 @@ class ConfigManager(object):
         self._local_config = None
         self._external_configs: ConfigExternalSources | None = None
         self._environment_overrides = None
-        self._modules_loaded = []
+        self._modules_loaded: list[str] = []
+        self._current_plugin: str | None = None
+        self._declared_by: dict[str, str] = {}
         self._legacy = None
         self._docs = []
 
@@ -383,12 +388,6 @@ class ConfigManager(object):
             finally:
                 self._init_owner = None
 
-    def _check_depends(self, depends):
-        for m in depends:
-            if m not in self._modules_loaded:
-                return False
-        return True
-
     def _load_legacy(self, m_name):
         if not m_name:
             return
@@ -399,53 +398,66 @@ class ConfigManager(object):
     def legacy(self):
         return self._legacy
 
-    def _load_configs(self):
-        """Load configuration elements from modules.
+    def _plugin_plan(self) -> list[tuple[str, Callable]]:
+        """Validate every direct plugin and its dependencies before invoking loaders."""
+        names = [
+            name for name in get_namespace_package_names(self._prefix)
+            if name not in self._excluded
+        ]
+        available = set(names)
+        graph: dict[str, tuple[str, ...]] = {}
+        loaders: dict[str, Callable] = {}
+        for name in names:
+            plugin = importlib.import_module(name)
+            depends = getattr(plugin, "depends", None)
+            load = getattr(plugin, "load", None)
+            if not isinstance(depends, Iterable) or isinstance(depends, (str, bytes, Mapping)):
+                raise TypeError(f"{name}.depends must be a collection of plugin names")
+            dependencies = tuple(depends)
+            if any(not isinstance(dep, str) or not dep.strip() for dep in dependencies):
+                raise TypeError(f"{name}.depends must contain non-empty plugin names")
+            for dep in dependencies:
+                if dep not in available:
+                    reason = "excluded" if dep in self._excluded else "missing"
+                    raise ValueError(f"{name} requires {reason} plugin {dep}")
+            if (
+                not callable(load)
+                or inspect.iscoroutinefunction(load)
+                or inspect.isgeneratorfunction(load)
+                or inspect.isasyncgenfunction(load)
+            ):
+                raise TypeError(f"{name} must define synchronous load(manager)")
+            try:
+                inspect.signature(load).bind(self)
+            except (ValueError, TypeError) as exc:
+                raise TypeError(f"{name}.load must accept a manager argument") from exc
+            graph[name] = dependencies
+            loaders[name] = load
 
-        This method will load configuration elements from modules in the 
-        current namespace. It will respect the dependency order specified 
-        in the depends attribute of each module while loading. If any 
-        dependencies are not satisfied, the module will be skipped until 
-        it is. If a module is skipped and there are no remaining modules
-        to load, an error will be logged.
+        try:
+            return [(name, loaders[name]) for name in TopologicalSorter(graph).static_order()]
+        except CycleError as exc:
+            chain = " -> ".join(exc.args[1])
+            raise ValueError(f"Configuration dependency cycle: {chain}") from exc
 
-        (doc generated mostly by GitHub Copilot)
-        """
-        logger.debug("Loading configuration from {0}".format(self._prefix))
-        modules = list(get_namespace_package_names(self._prefix))
-        changed = True
-        deadlocked = False
-        while len(modules) and not deadlocked:
-            if not changed:
-                deadlocked = True
-            changed = False
-            remaining_modules = []
-            for m_name in modules:
-                if m_name in self._excluded:
-                     continue
-                m = importlib.import_module(m_name)
-                if not hasattr(m, "depends") or not callable(getattr(m, "load", None)):
-                    raise TypeError(f"{m_name} must declare depends and define load(manager)")
-                if self._check_depends(m.depends):
-                    logger.debug("Loading {0}".format(m_name))
-                    m.load(self)
-                    self._modules_loaded.append(m_name)
-                    changed = True
-                else:
-                    if deadlocked:
-                        logger.error("Failed loading {0}. Missing dependency."
-                                     "".format(m_name))
-                    remaining_modules.append(m_name)
-            modules = remaining_modules
+    def _load_configs(self) -> None:
+        """Run each loader once. Failure stops startup without undoing earlier effects."""
+        for name, load in self._plugin_plan():
+            logger.debug("Loading configuration plugin %s", name)
+            self._current_plugin = name
+            try:
+                load(self)
+            except Exception as exc:
+                exc.add_note(f"While loading configuration plugin {name}")
+                raise
+            finally:
+                self._current_plugin = None
+            self._modules_loaded.append(name)
 
-    def load_config_files(self):
-        """ Loads the configuration from different sources to 
-        populate the unified config object
-
-        (doc generated mostly by GitHub Copilot)
-
-        :return: None
-        """
+    def load_config_files(self) -> None:
+        """Read instance files once, during initial configuration assembly."""
+        if self._ready or self._instance_config is not None:
+            raise RuntimeError("Configuration files can only be loaded once at startup")
         if os.path.exists(self.INSTANCE_CONFIG_FILE):
             logger.info("Loading Instance Config from {0}"
                          "".format(self.INSTANCE_CONFIG_FILE))
@@ -508,7 +520,17 @@ class ConfigManager(object):
         :return: None
         """
         _doc_part = []
+        owner = self._current_plugin or doc or "<direct declaration>"
         for element in elements:
+            if element.name in self._declared_by:
+                previous = self._declared_by[element.name]
+                raise ValueError(
+                    f"Duplicate configuration setting {element.name!r} in {owner}, "
+                    f"first declared by {previous}"
+                )
+            if element.name in self.__dict__ or hasattr(type(self), element.name):
+                raise ValueError(f"Setting {element.name!r} in {owner} conflicts with the manager")
+            self._declared_by[element.name] = owner
             element.ctx = self.__dict__
             element.ctx['os'] = os
             try:
