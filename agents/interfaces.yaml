@@ -15,8 +15,9 @@ modules:
       run_callable_async: []
   tendril.utils.config:
     purpose: Assemble configuration supplied by independent packages through depends and load(manager).
-    evidence: [src/tendril/utils/config.py, tests/test_config_lifecycle.py]
+    evidence: [src/tendril/utils/config.py, tests/test_config_elements.py, docs/api/tendril.utils.config.rst]
     constraints: Direct construction is eager by default. Lazy managers initialise once on init() or public access. Failed startup is terminal.
+    review_when: Preserve expression defaults, one evaluation per binding, source precedence and partial masking when changing resolution or reload behaviour.
     callers:
       ConfigManager.init: []
       InstanceNotFoundError:

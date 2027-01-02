@@ -32,6 +32,7 @@ import os
 import json
 import importlib
 import logging
+from functools import cached_property
 from pathlib import Path
 from runpy import run_path
 from threading import RLock, get_ident
@@ -57,50 +58,44 @@ class ConfigElement(object):
         self.doc = doc
         self.parser = parser
         self.masked = masked
-        self.source = None
-        self.ctx = None
-
-    def doc_render(self):
-        return [self.name, self.doc, self.default,
-                self.jsonable_value, self.source]
+        self.source: str | None = None
+        self._ctx: dict[str, Any] = {}
 
     @property
-    def value(self):
+    def ctx(self) -> dict[str, Any]:
+        return self._ctx
+
+    @ctx.setter
+    def ctx(self, context: dict[str, Any]) -> None:
+        # Declarations may be reused. A new binding starts a new resolution.
+        self._ctx = context
+        self.source = None
+        self.__dict__.pop("raw_value", None)
+        self.__dict__.pop("value", None)
+
+    def doc_render(self) -> list[Any]:
+        default = "[redacted]" if self.masked else self.default
+        return [self.name, self.doc, default, self.jsonable_value, self.source]
+
+    @property
+    def value(self) -> Any:
         raise NotImplementedError
 
     @property
-    def masked_value(self):
-        """Return a masked version of the value of the option.
-
-        If the option is not to be masked, the value is returned unchanged. 
-        If the field is to be masked, the masked value is returned. The masking 
-        algorithm is as follows:
-
-        * If the value is not a string, it is returned unchanged.
-        * If the value is a string, the first 8 characters (or 1/8 of the string, 
-          whichever is shorter) are returned, followed by ellipses and the last 
-          8 characters (or 1/8 of the string, whichever is shorter)
-
-        (doc generated mostly by GitHub Copilot)
-        Returns:
-            str: The masked value of the field.
-        """
+    def masked_value(self) -> Any:
+        """Show at most one eighth at each end, capped at eight characters."""
         value = self.value
-        if not self.masked:
+        if not self.masked or value is None:
             return value
-        if not isinstance(value, str):
-            return value
-
-        v_len = len(value)
-        m_len = int(min(v_len/8, 8))
-        return f"{value[:m_len]}...{value[-m_len:]}"
+        if not isinstance(value, str) or len(value) < 8:
+            return "[redacted]"
+        width = min(len(value) // 8, 8)
+        return f"{value[:width]}...{value[-width:]}"
 
     @property
-    def jsonable_value(self):
-        if is_jsonable(self.masked_value):
-            return self.masked_value
-        else:
-            return str(self.masked_value)
+    def jsonable_value(self) -> Any:
+        value = self.masked_value
+        return value if is_jsonable(value) else str(value)
 
 
 def bool_parser(value):
@@ -124,8 +119,8 @@ class ConfigConstant(ConfigElement):
 
     The value itself is constructed using ``eval()``.
     """
-    @property
-    def value(self):
+    @cached_property
+    def value(self) -> Any:
         self.source = "hardcoded"
         return eval(self.default, self.ctx)
 
@@ -141,62 +136,41 @@ class ConfigOption(ConfigElement):
     default value specified here is used through ``eval()``.
 
     """
-    @property
-    def raw_value(self):
-        try:
-            rv = self.ctx['_environment_overrides'][self.name]
-            self.source = 'environment_override'
-            return rv
-        except KeyError:
-            pass
+    @cached_property
+    def raw_value(self) -> Any:
+        """Resolve by key presence. Explicit false, zero and None are values."""
+        for key, source in (
+            ("_environment_overrides", "environment_override"),
+            ("_local_config", "local_override"),
+            ("_instance_config", "instance_config"),
+        ):
+            mapping = self.ctx.get(key)
+            if mapping is not None and self.name in mapping:
+                self.source = source
+                return mapping[self.name]
 
-        try:
-            rv = self.ctx['_local_config'][self.name]
-            self.source = 'local_override'
-            return rv
-        except KeyError:
-            pass
+        external = self.ctx.get("_external_configs")
+        if external is not None:
+            try:
+                value = external.get(self.name)
+            except ExternalConfigKeyError:
+                pass
+            else:
+                self.source = "external_config"
+                return value
 
-        try:
-            rv = self.ctx['_instance_config'][self.name]
-            self.source = 'instance_config'
-            return rv
-        except KeyError:
-            pass
+        self.source = "default"
+        return eval(self.default, self.ctx)
 
-        try:
-            if self.ctx['_external_configs']:
-                rv = self.ctx['_external_configs'].get(self.name)
-                self.source = 'external_config'
-                return rv
-        except ExternalConfigKeyError:
-            pass
-
-        try:
-            rv = eval(self.default, self.ctx)
-            self.source = 'default'
-            return rv
-        except (SyntaxError, NameError):
-            print("Required config option not set in "
-                  "instance config : " + self.name)
-            raise
-
-    @property
-    def value(self):
-        """Get the value of the property.
-
-        If a parser is defined, the value returned is the result of
-        applying the parser to the raw value of the property. Otherwise,
-        the raw value is returned.
-
-        (doc generated mostly by GitHub Copilot)
-        """
-        if self.parser:
-            if self.parser == bool:
-                return bool_parser(self.raw_value)
-            return self.parser(self.raw_value)
-        else:
-            return self.raw_value
+    @cached_property
+    def value(self) -> Any:
+        """Parse once per binding. Overrides are data, only defaults are expressions."""
+        raw = self.raw_value
+        if self.parser is bool:
+            return bool_parser(raw)
+        if self.parser is not None:
+            return self.parser(raw)
+        return raw
 
 
 class ConfigOptionConstruct(ConfigElement):
@@ -493,7 +467,7 @@ class ConfigManager(object):
                 if self.ENVIRONMENT_OVERRIDE_PREFIX:
                     for key, value in os.environ.items():
                         if key.startswith(self.ENVIRONMENT_OVERRIDE_PREFIX):
-                            logger.info("Environment Config Override : {} : {}".format(key, value))
+                            logger.info("Environment Config Override : %s", key)
                             self._environment_overrides[key[len(self.ENVIRONMENT_OVERRIDE_PREFIX):]] = value
         except KeyError:
             pass
@@ -533,7 +507,15 @@ class ConfigManager(object):
         for element in elements:
             element.ctx = self.__dict__
             element.ctx['os'] = os
-            setattr(self, element.name, element.value)
+            try:
+                value = element.value
+            except Exception as exc:
+                if element.masked:
+                    # Parser messages can include the entire input.
+                    raise ValueError(f"Failed to resolve masked setting {element.name}") from None
+                exc.add_note(f"While resolving configuration setting {element.name}")
+                raise
+            setattr(self, element.name, value)
             _doc_part.append(element.doc_render())
         self._docs.append([_doc_part, doc])
 

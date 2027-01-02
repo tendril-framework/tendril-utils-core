@@ -78,3 +78,24 @@ excluded, 70 passed on each. Python 3.12 direct and sdist-built wheels passed
 Verified CLI fallback, invalid named instance and explicit root. Offline tox
 could not provision pytest. Seven existing type errors in options and external
 sources remain. The full release matrix and documentation build are pending.
+
+## 2027-01-02 — Configuration values and diagnostics
+
+Reviewed a6eec273 with tendril-config 5ca75b98. Owner retained trusted
+Python expression defaults and partial visibility of long secrets. Defer
+ConfigOptionConstruct until an actual consumer is introduced. Keep the
+existing environment, local, instance, external and default precedence.
+Constants and options cache results per context binding. A fresh binding
+resets the cache. Configuration reload policy is still open.
+
+Masked diagnostics hide expressions and show at most one eighth at each
+end (cap eight). Short or structured secrets are redacted. None stays null.
+Masked resolution failures raise ValueError without chained parser text.
+Treat plugin logging, inline literals and derived values separately.
+Apply the companion mail change after core. Update the central record when
+merged. The lifecycle, logging and versions tests currently live in config.
+
+Source pytest passed 58 core and 23 config tests on both 3.12 and 3.13.
+New test modules passed Ruff and ty. Offline tox cannot provision pytest.
+Two type diagnostics remain in external JSON and YAML source handling.
+Direct and sdist-built wheel pairs each passed 81 tests on Python 3.12 with preinstalled dependencies.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Resolve constants and options once per binding and retain the winning source.
+- Redact masked defaults and short or structured values. Log override names only.
+
 - Support lazy ConfigManager startup, explicit TENDRIL_INSTANCE_ROOT and strict named instance selection.
 - Resolve relative redirects from the selected directory. Reject empty and missing targets.
 
