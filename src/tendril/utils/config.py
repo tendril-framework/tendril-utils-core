@@ -52,12 +52,15 @@ def is_jsonable(x):
 
 
 class ConfigElement(object):
-    def __init__(self, name, default, doc, parser=None, masked=False):
+    def __init__(
+        self, name, default, doc, parser=None, masked=False, *, summarize: bool = False
+    ):
         self.name = name
         self.default = default
         self.doc = doc
         self.parser = parser
         self.masked = masked
+        self.summarize = summarize
         self.source: str | None = None
         self._ctx: dict[str, Any] = {}
 
@@ -74,7 +77,11 @@ class ConfigElement(object):
         self.__dict__.pop("value", None)
 
     def doc_render(self) -> list[Any]:
-        default = "[redacted]" if self.masked else self.default
+        default = self.default
+        if self.masked:
+            default = "[redacted]"
+        elif self.summarize:
+            default = "[summarized]"
         return [self.name, self.doc, default, self.jsonable_value, self.source]
 
     @property
@@ -95,6 +102,13 @@ class ConfigElement(object):
     @property
     def jsonable_value(self) -> Any:
         value = self.masked_value
+        if self.summarize and not self.masked:
+            if isinstance(value, dict):
+                return f"<dict: {len(value)} entries>"
+            if isinstance(value, (list, tuple)):
+                return f"<{type(value).__name__}: {len(value)} items>"
+            if isinstance(value, str):
+                return f"<str: {len(value)} characters>"
         return value if is_jsonable(value) else str(value)
 
 
@@ -235,93 +249,78 @@ class ConfigExternalSource(ConfigSourceBase):
 
 
 class ConfigExternalJSONSource(ConfigExternalSource):
-    def __init__(self, path, keymap):
-        super(ConfigExternalJSONSource, self).__init__(path, keymap)
-        self._source = None
-        self._load_external_config()
+    """Map option names to colon-separated object paths, or "" for the document."""
 
-    def _load_external_config(self):
-        """
-        This function loads the external config file into a dictionary
+    def __init__(
+        self,
+        path: str | Path,
+        keymap: dict[str, str],
+        *,
+        _documents: dict[Path, object] | None = None,
+    ) -> None:
+        super().__init__(path, keymap)
+        documents = {} if _documents is None else _documents
+        filename = Path(os.path.expandvars(path)).resolve()
+        if filename not in documents:
+            try:
+                with filename.open("rb") as stream:
+                    documents[filename] = json.load(stream)
+            except FileNotFoundError as exc:
+                raise ExternalConfigMissingError(path, "json") from exc
+        self._source = documents[filename]
 
-        The external config file is a json file that contains some
-        configuration parameters for the application.
-
-        (doc generated mostly by GitHub Copilot)
-        """
-        if not os.path.exists(os.path.expandvars(self._path)):
-            raise ExternalConfigMissingError(self._path, 'json')
-        with open(os.path.expandvars(self._path), 'r') as f:
-            self._source = json.load(f)
-
-    def _get(self, key_path):
-        """Return the value at the end of the key_path.
-
-        key_path is a string of the form 'key1:key2:key3' where each key
-        is a key in a dict. This function will return the value of key3
-        in the dict d[key1][key2]. If key1, key2, or key3 do not exist,
-        a ConfigSourceDoesNotContainKey error will be raised.
-
-        (doc generated mostly by GitHub Copilot)
-        """
-        rval = self._source
-        try:
-            for crumb in key_path.split(':'):
-                rval = rval.get(crumb)
-        except KeyError:
-            raise ConfigSourceDoesNotContainKey(self._source, None, key_path)
-        return rval
+    def _get(self, key_path: str) -> object:
+        value = self._source
+        if key_path == "":
+            return value
+        for crumb in key_path.split(":"):
+            if not isinstance(value, dict) or crumb not in value:
+                raise ConfigSourceDoesNotContainKey(self.path, None, key_path)
+            value = value[crumb]
+        return value
 
 
 class ConfigExternalSources(ConfigSourceBase):
-    def __init__(self, path):
-        super(ConfigExternalSources, self).__init__()
+    """Ordered JSON sources declared by a trusted YAML list and its fragments."""
+
+    def __init__(self, path: str | Path) -> None:
         self._path = path
-        self._sources = []
+        self._sources: list[ConfigExternalSource] = []
         self._load_external_sources()
 
-    def _load_external_sources(self):
-        """
-        This method loads the external config files from the given path.
-        It iterates over each config and determines the format of the file.
-        If the format is JSON, it will create a ConfigExternalJSONSource object
-        and add it to the list of sources. If the file format is not supported,
-        it will raise an ExternalConfigFormatError.
-
-        (doc generated mostly by GitHub Copilot)
-        """
-        external_configs = yml.load(self._path)
-        for config in external_configs:
+    def _load_external_sources(self) -> None:
+        entries = yml.load(self._path)
+        if not isinstance(entries, list):
+            raise ValueError(f"{self._path}: expected a list of external sources")
+        documents: dict[Path, object] = {}
+        for index, entry in enumerate(entries):
+            where = f"{self._path} source {index + 1}"
+            if not isinstance(entry, dict):
+                raise ValueError(f"{where}: expected a mapping")
+            path = entry.get("path")
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError(f"{where}: expected a non-empty path")
+            if entry.get("format") != "json":
+                raise ExternalConfigFormatError(path, entry.get("format"))
+            required = entry.get("required", False)
+            if not isinstance(required, bool):
+                raise ValueError(f"{where}: required must be a boolean")
+            keymap = entry.get("keymap")
+            if not isinstance(keymap, dict) or not all(
+                isinstance(key, str) and isinstance(target, str)
+                for key, target in keymap.items()
+            ):
+                raise ValueError(f"{where}: keymap must map names to string paths")
             try:
-                if config['format'] == 'json':
-                    self._sources.append(
-                        ConfigExternalJSONSource(config['path'], config['keymap'])
-                    )
-                else:
-                    raise ExternalConfigFormatError(config['path'], config['filetype'])
+                source = ConfigExternalJSONSource(path, keymap, _documents=documents)
             except ExternalConfigMissingError:
-                pass
+                if required:
+                    raise
+                continue
+            self._sources.append(source)
 
-    def get(self, key):
-        """Return the value associated with the key in the configured 
-        external sources.
-
-        Returns the value associated with the key in the first source
-        that has the key. If the key is not found in any of the sources,
-        raise ExternalConfigKeyError.
-
-        (doc generated mostly by GitHub Copilot)
-
-        Args:
-            key (str): The key to search for.
-
-        Returns:
-            The value associated with the key.
-
-        Raises:
-            ExternalConfigKeyError: If the key is not found in any of
-                the sources.
-        """
+    def get(self, key: str) -> object:
+        """Return the first present value, including null, or signal a missing key."""
         for source in self._sources:
             try:
                 return source.get(key)
@@ -472,10 +471,15 @@ class ConfigManager(object):
         except KeyError:
             pass
 
-        if os.path.exists(self.EXTERNAL_CONFIG_SOURCES):
-            logger.debug("Loading External Configuration Maps from {0}"
-                         "".format(self.EXTERNAL_CONFIG_SOURCES))
-            self._external_configs = ConfigExternalSources(self.EXTERNAL_CONFIG_SOURCES)
+        manifest = Path(self.EXTERNAL_CONFIG_SOURCES)
+        fragments = manifest.with_suffix(".d")
+        if manifest.exists() or (
+            fragments.is_dir() and any(
+                entry.suffix in {".yaml", ".yml", ".d"} for entry in fragments.iterdir()
+            )
+        ):
+            logger.debug("Loading external configuration maps from %s", manifest)
+            self._external_configs = ConfigExternalSources(manifest)
 
     @property
     def INSTANCE_CONFIG(self):

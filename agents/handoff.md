@@ -99,3 +99,20 @@ Source pytest passed 58 core and 23 config tests on both 3.12 and 3.13.
 New test modules passed Ruff and ty. Offline tox cannot provision pytest.
 Two type diagnostics remain in external JSON and YAML source handling.
 Direct and sdist-built wheel pairs each passed 81 tests on Python 3.12 with preinstalled dependencies.
+
+## 2027-01-02 — Shared JSON configuration
+
+Core eb45f554 and config 15399e7c. Owner confirmed external machine data
+shared with LabVIEW, optional files by default, first present value including
+null, and compact diagnostics. Kubernetes secrets remain separate and deferred.
+The empty key path selects the root. A required file need not supply every
+mapped key. Resolved files are shared within one source collection, so callers
+must copy before mutating. Summaries do not serialise the original structure.
+Update the central configuration record after merge. No new dependency.
+
+Python 3.12 and 3.13 source pytest passed 56 core and 33 config tests each.
+Direct and sdist-built wheel pairs each passed 89 tests on 3.12 with local
+dependencies and synthetic versions. Both installed pairs passed a standalone
+plugin probe with a directory-only manifest and 5,231 tags. Scoped ty passed
+for config.py and the new tests. Ruff passed for the new tests. Offline tox
+could not provision pytest. The remaining release matrix is pending.

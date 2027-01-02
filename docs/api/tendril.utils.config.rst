@@ -27,3 +27,51 @@ Shorter than eight characters, or non-string values, show ``[redacted]``.
 An unset ``None`` stays null. Application code still receives the full value.
 Mask derived settings separately if their values also contain secrets.
 Keep documentation strings and parser logging free of credentials.
+
+Shared JSON documents
+---------------------
+
+A machine definition maintained outside Tendril can supply several options.
+Declare a list in ``external_configs.yaml`` or use list fragments under
+``external_configs.d/``. The base list comes first, then fragments in filename
+order. The YAML loader requires trusted inputs.
+
+.. code-block:: yaml
+
+    - format: json
+      path: /srv/machines/line1.json
+      required: true
+      keymap:
+        MACHINE_TAGS: plc:tags
+        MACHINE_DEFINITION: ""
+    - format: json
+      path: /srv/machines/defaults.json
+      keymap:
+        MACHINE_TAGS: tags
+
+Use an empty quoted string for the entire document. A colon separates object
+keys. A list can be returned as a value. Each option uses the first complete
+path. An absent key or a non-object intermediate allows the next mapping.
+An explicit JSON null, false, zero or empty collection ends the search.
+When all paths miss, the option falls back to its declared default.
+
+The default for ``required`` is false. A missing required file raises
+``ExternalConfigMissingError`` at startup even if its options have overrides.
+Invalid JSON, permission errors and invalid declarations propagate for
+optional files too. Environment variables in paths are expanded. Relative
+paths retain the process working directory as their base.
+
+Each resolved file is read once per source collection. Mappings can share
+the same mutable objects. Treat them as read-only or copy before editing.
+
+.. code-block:: python
+
+    manager.load_elements([
+        ConfigOption("MACHINE_TAGS", "{}", "PLC tags", summarize=True),
+        ConfigOption("MACHINE_DEFINITION", "None", "Machine data", summarize=True),
+    ], doc="Machine")
+
+The application receives the full objects. Diagnostics replace the default
+expression and show counts such as ``<dict: 5231 entries>`` for dictionaries,
+item counts for lists and tuples, and lengths for strings. Scalars remain
+unchanged. Masking takes precedence over summarisation.

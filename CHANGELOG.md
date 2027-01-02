@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Load external_configs.d without a base file and support required JSON files.
+- Fall through missing paths while preserving explicit null. Map an empty path to the full document.
+- Reuse JSON data within one load and support summarize=True for large settings.
+
 - Resolve constants and options once per binding and retain the winning source.
 - Redact masked defaults and short or structured values. Log override names only.
 
