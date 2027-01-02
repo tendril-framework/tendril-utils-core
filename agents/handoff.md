@@ -172,3 +172,14 @@ Offline tox could not resolve dependencies. Check the shared workflow on
 CI targets main. Rename the default branch before merge. Confirm the Read the Docs
 build and update the portal link after subproject integration. The synthetic
 tag is local test data only. No upstream tag or release was created.
+
+## 2027-01-02 · Optional external manifests
+
+The 0.7.1 candidate requires tendril-utils-yaml >=0.3.1. Publish YAML first.
+Reviewed yml.load and test_composition.py at 3921ed091989036fb7d9dc596567b8046d919fb0.
+The provider already owns discovery and composition. ConfigManager.load_config_files
+now catches only YamlSourceNotFoundError. Direct ConfigExternalSources callers
+remain strict. Migrate external_configs.yaml.d to external_configs.d.
+Local wheel tests passed on 3.12–3.15, including the new cases in
+tests/test_external_sources.py. Supply the accepted core revision to the
+YAML caller registry and update the central dependency floor at release.

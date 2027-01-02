@@ -11,7 +11,7 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dynamic = ["version"]
-dependencies = ["loguru", "rich", "tendril-utils-yaml>=0.3.0", "pydantic>=2.11"]
+dependencies = ["loguru", "rich", "tendril-utils-yaml>=0.3.1", "pydantic>=2.11"]
 
 [project.scripts]
 tendril-versions = "tendril.utils.versions:main"

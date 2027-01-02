@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from tendril.utils.files import yml
 
 from tendril.utils.config import (
     ConfigExternalSources,
@@ -170,3 +171,28 @@ def test_root_list_and_lifetime(manifest: Path) -> None:
     file.write_text('[{"tag": 2}]')
     assert first.get("TAGS") == [{"tag": 1}]
     assert ConfigExternalSources(manifest).get("TAGS") == [{"tag": 2}]
+
+
+def test_empty_nested_directory_is_optional(manifest: Path) -> None:
+    (manifest.with_suffix(".d") / "empty.d").mkdir(parents=True)
+    assert FixtureManager("fixture", None, []).EXTERNAL_CONFIG is None
+
+
+def test_obsolete_directory_without_base(manifest: Path) -> None:
+    Path(f"{manifest}.d").mkdir()
+    with pytest.raises(yml.YamlReaderError, match="Move fragments"):
+        FixtureManager("fixture", None, [])
+
+
+def test_read_error_is_not_absence(manifest: Path) -> None:
+    with (
+        patch.object(yml, "load", side_effect=FileNotFoundError("lost fragment")),
+        pytest.raises(FileNotFoundError, match="lost fragment"),
+    ):
+        FixtureManager("fixture", None, [])
+
+
+def test_present_null_manifest_is_invalid(manifest: Path) -> None:
+    manifest.write_text("null\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="expected a list"):
+        FixtureManager("fixture", None, [])

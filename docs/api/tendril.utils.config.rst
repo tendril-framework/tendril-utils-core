@@ -64,6 +64,12 @@ Declare a list in ``external_configs.yaml`` or use list fragments under
 ``external_configs.d/``. The base list comes first, then fragments in filename
 order. The YAML loader requires trusted inputs.
 
+The manager delegates discovery to ``tendril-utils-yaml``. If no input is
+found, including in an empty directory tree, ``EXTERNAL_CONFIG`` stays
+``None``. Direct construction of ``ConfigExternalSources`` remains strict.
+A present manifest must yield a list. An obsolete ``external_configs.yaml.d``
+directory, a malformed document or a failed read stops startup.
+
 .. code-block:: yaml
 
     - format: json

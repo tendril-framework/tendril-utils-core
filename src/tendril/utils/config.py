@@ -504,15 +504,13 @@ class ConfigManager:
             pass
 
         manifest = Path(self.EXTERNAL_CONFIG_SOURCES)
-        fragments = manifest.with_suffix(".d")
-        if manifest.exists() or (
-            fragments.is_dir()
-            and any(
-                entry.suffix in {".yaml", ".yml", ".d"} for entry in fragments.iterdir()
-            )
-        ):
-            logger.debug("Loading external configuration maps from %s", manifest)
+        try:
             self._external_configs = ConfigExternalSources(manifest)
+        except yml.YamlSourceNotFoundError:
+            # The manifest is optional. Read errors and invalid documents must surface.
+            logger.debug("No external configuration maps at %s", manifest)
+        else:
+            logger.debug("Loaded external configuration maps from %s", manifest)
 
     @property
     def INSTANCE_CONFIG(self) -> dict[str, Any] | None:

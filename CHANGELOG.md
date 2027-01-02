@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.1
+
+- Delegate external manifest discovery to tendril-utils-yaml 0.3.1 or newer.
+  Empty nested fragment directories no longer break startup. Rename
+  `external_configs.yaml.d` to `external_configs.d` even without a base file.
+  YAML now reports this obsolete layout consistently.
+
 ## 0.7.0 — 2027-01-02
 
 ### Upgrading
